@@ -25,7 +25,7 @@ const themes = Object.entries(wallpaper.themes);
 const artUrl = id => globalThis.WALLPAPER_ART?.[id] ?? "art/" + id + ".jpg";
 const siteUrl = "https://tracyeeee.github.io/good-luck-lockscreen/";
 const exportError = error => error.name === "SecurityError"
-  ? "浏览器限制了此页面导出。请在浏览器中打开好运锁屏网站后重试。"
+  ? "浏览器限制了此页面导出。请在浏览器中打开念念 Wishly 网站后重试。"
   : error.message;
 
 function choices(target, name, entries, selected) {
@@ -552,7 +552,7 @@ async function previewArtwork(art, theme) {
       if (blob) {
         artPreviewUrl = URL.createObjectURL(blob);
         artDownload.href = artPreviewUrl;
-        artDownload.download = "好运锁屏-" + art.name + "-无字.png";
+        artDownload.download = "念念 Wishly-" + art.name + "-无字.png";
       } else {
         artStatus.textContent = "图片导出失败，请重新打开大图。";
         artStatus.hidden = false;
@@ -643,7 +643,7 @@ function loadImage(id, path = artUrl(id)) {
     image.onload = () => resolve(image);
     image.onerror = () => {
       images.delete(id);
-      reject(new Error(localFile ? "底图加载失败，请联网后重试，或直接打开好运锁屏网站。"
+      reject(new Error(localFile ? "底图加载失败，请联网后重试，或直接打开念念 Wishly 网站。"
         : "底图加载失败，请刷新后重试。"));
     };
   });
@@ -830,7 +830,7 @@ async function render({exportImage = true} = {}) {
     if (state.url) URL.revokeObjectURL(state.url);
     state.url = URL.createObjectURL(blob);
     download.href = state.url;
-    download.download = "好运锁屏-" + recipe.name + "-" + recipe.art.name + (recipe.portrait.length ? "-"+recipe.portrait.map(person => person.name).join("+") : "") + (withText ? "-有字" : "-无字") + ".png";
+    download.download = "念念 Wishly-" + recipe.name + "-" + recipe.art.name + (recipe.portrait.length ? "-"+recipe.portrait.map(person => person.name).join("+") : "") + (withText ? "-有字" : "-无字") + ".png";
     get("download-status").textContent = "PNG · 1080 × 2400";
   },"image/png");
 }

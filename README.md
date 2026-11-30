@@ -1,6 +1,12 @@
-# 好运锁屏
+# 念念 Wishly
 
-手机壁纸生成网页。打开 [GitHub Pages](https://tracyeeee.github.io/good-luck-lockscreen/)，或在项目目录运行 `python -m http.server 8765 --bind 127.0.0.1` 后访问 [本地预览](http://127.0.0.1:8765/)。
+**你的专属显化壁纸 · Your personal manifestation wallpapers.**
+
+让心中所愿，每天可见。*Your wishes, in view.*
+
+品牌名称、主题方向及宣传文案见 [品牌说明](BRAND.md)。
+
+个性化显化壁纸生成网页。打开 [GitHub Pages](https://tracyeeee.github.io/good-luck-lockscreen/)，或在项目目录运行 `python -m http.server 8765 --bind 127.0.0.1` 后访问 [本地预览](http://127.0.0.1:8765/)。
 
 默认选择心愿即可生成。自定义画面可换底图、上传图片、补充心愿或调整氛围。默认生成无字壁纸，选择「有字」后可加入心愿短句。下载尺寸为 1080 × 2400 PNG。
 
