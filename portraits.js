@@ -91,20 +91,6 @@ const portraits = (() => {
     "source": "https://kepu.cctv.cn/2026/02/12/ARTINRtFVpMGJg3lfZ9Lzy09260212.shtml",
     "credit": "科普中国／央视转载",
     "path": "art/people/malfoy-cutout.png"
-  },
-  {
-    "id": "reference",
-    "scale": 0.8,
-    "name": "参考图人物",
-    "note": "白色浴袍版",
-    "path": "art/people/reference-cutout.png",
-    "credit": "用户提供的三人参考图，ImageGen 提取",
-    "crop": [
-      0,
-      0,
-      1,
-      1
-    ]
   }
 ];
   const layouts = {
@@ -119,7 +105,6 @@ const portraits = (() => {
     kris:{faceX:.44,faceWidth:.52},
     robert:{faceX:.46,faceWidth:.55},
     "robert-wish":{faceX:.50,faceWidth:.62},
-    reference:{faceX:.51,faceWidth:.66},
     liu:{faceX:.57,faceWidth:.57},
     yang:{faceX:.51,faceWidth:.55},
     malfoy:{faceX:.51,faceWidth:.62},
