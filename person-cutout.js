@@ -1,6 +1,6 @@
 "use strict";
 
-// MediaPipe runs locally. Uploaded image pixels stay in this browser.
+// MediaPipe runs locally. Purchasing later uploads selected assets to private work storage.
 const personCutout = (() => {
   let modelPromise = null;
   let queue = Promise.resolve();

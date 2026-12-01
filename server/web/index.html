@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>好运锁屏 · 支付宝沙箱联调</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151120;color:#f4eafa;font:16px/1.7 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:35px 20px}h1{font-size:28px}section{padding:22px;border:1px solid #695273;border-radius:16px;margin:20px 0;background:#211a2e}button{font:inherit;cursor:pointer;padding:10px 18px;border-radius:9px;border:0;background:#dec5f5;color:#24122f}button:disabled{opacity:.5;cursor:default}.note{color:#c3afcd}.badge{color:#f7ca83}li{margin:14px 0;overflow-wrap:anywhere}#message{white-space:pre-wrap}a{color:#dec5f5}
+</style></head><body><main>
+<p class="badge">支付宝沙箱 · 不使用真实资金</p><h1>好运锁屏支付联调</h1>
+<p>这个独立页面用于验证支付流程，使用沙箱买家账号。尚未连接正式壁纸生成服务。</p>
+<section><h2>测试次数包</h2><p>0.01 元测试金额，支付成功后发放 3 次测试额度。</p><p>本浏览器测试会话余额：<strong id="balance">—</strong> 次</p>
+<p class="note">测试会话只用于当前浏览器，正式版本需要登录账户。测试价格不作为产品定价。</p>
+<button id="buy" disabled>创建沙箱订单并前往支付</button> <button id="reload">刷新本地记录</button>
+<p id="message" role="status"></p></section>
+<section><h2>本浏览器测试订单</h2><p class="note">支付页返回不会直接增加次数。点击“向支付宝查单”，确认交易成功后才会发放；重复通知只发放一次。</p><ul id="orders"></ul></section>
+<p class="note">清除 Cookie 会失去该浏览器测试会话的访问凭据。没有配置公网通知地址时，使用主动查单验证支付。</p>
+</main><script>
+const get=id=>document.getElementById(id);
+async function call(path,options={}){const r=await fetch(path,options);const d=await r.json();if(!r.ok)throw Error(d.error||'请求失败');return d}
+async function refresh(){
+ const d=await call('/api/me');get('balance').textContent=d.balance;get('buy').disabled=!d.configured;
+ get('message').textContent=!d.configured?'尚未配置沙箱 APPID、收款方 ID 和密钥，请先完成本地配置。':d.notificationConfigured?'沙箱已配置，可以创建测试订单。':'沙箱已配置，未配置公网通知；付款后请主动查单。';
+ get('orders').replaceChildren(...d.orders.map(o=>{
+  const li=document.createElement('li');li.append(document.createTextNode(o.id+' · '+o.status+' · '+(o.amount/100).toFixed(2)+' 元 '));
+  const add=(text,action)=>{const b=document.createElement('button');b.textContent=text;b.onclick=async()=>{b.disabled=true;try{await call('/api/orders/'+o.id+'/'+action,{method:'POST'});await refresh()}catch(e){get('message').textContent='结果待确认：'+e.message;b.disabled=false}};li.append(b,document.createTextNode(' '))};
+  add('向支付宝查单','refresh');
+  if(o.status==='PENDING') add('关闭未支付订单','close');
+  if(o.status==='PAID') add('退回本沙箱测试包','refund');
+  if(o.refund_id&&o.refund_status!=='SUCCEEDED') add('查询退款结果','refund-query');
+  return li;
+ }));
+}
+get('buy').onclick=async()=>{get('buy').disabled=true;try{const o=await call('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productId:'sandbox-3'})});const form=document.createElement('form');form.method='POST';form.action='/api/orders/'+o.id+'/checkout';document.body.append(form);form.submit()}catch(e){get('message').textContent=e.message;get('buy').disabled=false}};
+get('reload').onclick=()=>refresh().catch(e=>get('message').textContent=e.message);
+refresh().catch(e=>get('message').textContent=e.message);
+if(location.pathname==='/payment-return') {
+ get('message').textContent='正在确认支付结果，请稍候。';
+ call('/api/me').then(async d=>{
+  for(const o of d.orders.filter(o=>o.status==='PENDING')) {
+   try {await call('/api/orders/'+o.id+'/refresh',{method:'POST'})} catch {/* Keep unknown orders pending. */}
+  }
+  await refresh();
+ }).catch(e=>get('message').textContent='支付结果待查询：'+e.message);
+}
+</script></body></html>

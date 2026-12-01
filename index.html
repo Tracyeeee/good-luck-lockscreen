@@ -12,13 +12,17 @@
 <script src="wallpaper.js?v=5" defer></script>
 <script src="person-cutout.js?v=10" defer></script>
 <script src="portraits.js?v=13" defer></script>
-<script src="app.js?v=14" defer></script>
+<link rel="stylesheet" href="commerce.css?v=1">
+<script src="renderer.js?v=1" defer></script>
+<script src="watermark.js?v=1" defer></script>
+<script src="commerce.js?v=1" defer></script>
+<script src="app.js?v=15" defer></script>
 </head>
 <body>
 <header class="site-header">
   <div class="shell masthead">
     <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">✦</span>念念 Wishly</a>
-    <nav aria-label="主导航"><a href="#gallery">壁纸灵感</a><a class="nav-cta" href="#studio">生成壁纸 <span aria-hidden="true">↗</span></a></nav>
+    <nav aria-label="主导航"><a href="#gallery">壁纸灵感</a><a class="nav-cta" href="#studio">生成壁纸 <span aria-hidden="true">↗</span></a><button id="my-open" class="button quiet" type="button">我的</button></nav>
   </div>
 </header>
 <main id="top">
@@ -28,7 +32,7 @@
       <h1 id="hero-title">你的专属<br><em>显化壁纸。</em></h1>
       <p>让心中所愿，每天可见。等一个 Offer，遇见一个合拍的人，或者攒一点向前走的勇气。选一个心愿，为它做张专属壁纸。</p>
       <a class="button primary" href="#studio">生成我的壁纸 <span aria-hidden="true">↗</span></a>
-      <div class="hero-meta">免费生成 <i></i> 免登录 <i></i> 可下载无字版</div>
+      <div class="hero-meta">免费制作预览 <i></i> 下载时付费 <i></i> 高清无水印</div>
     </div>
     <div class="hero-art" aria-hidden="true">
       <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
@@ -69,7 +73,7 @@
                 </div>
                 <button class="button quiet" id="remove-upload" type="button">移除</button>
               </div>
-              <p id="upload-status" class="field-note" role="status">支持 JPG、PNG 和 WebP。图片在浏览器内处理。</p>
+              <p id="upload-status" class="field-note" role="status">支持 JPG、PNG 和 WebP。免费编辑在本机处理；下载时将所选图片上传服务器保存作品。</p>
             </fieldset>
             <fieldset><legend>画面氛围</legend><div id="styles" class="chips"></div></fieldset>
           </div>
@@ -161,14 +165,14 @@
         <div class="result-actions">
           <div class="switcher" role="group" aria-label="壁纸文字"><button id="with-text" type="button" aria-pressed="false">有字</button><button id="without-text" type="button" aria-pressed="true">无字</button></div>
           <button id="variation" class="button quiet" type="button" aria-describedby="variation-count">换一张图</button><span id="variation-count" class="variation-count"></span>
-          <a id="download" class="button secondary" download="念念-Wishly.png">下载壁纸 <span aria-hidden="true">↓</span></a>
+          <button id="download" class="button secondary" type="button" disabled>¥0.99 下载无水印版 <span aria-hidden="true">↓</span></button>
         </div>
-        <p id="download-status" class="download-status" role="status">PNG · 1080 × 2400</p>
+        <p id="download-status" class="download-status" role="status"></p>
       </section>
     </div>
   </section>
   <section class="shell gallery" id="gallery" aria-labelledby="gallery-title">
-    <div class="section-heading"><div><div class="eyebrow"><span aria-hidden="true">✧</span> 壁纸灵感</div><h2 id="gallery-title">从喜欢的画面开始</h2></div><p>点开大图，可直接下载</p></div>
+    <div class="section-heading"><div><div class="eyebrow"><span aria-hidden="true">✧</span> 壁纸灵感</div><h2 id="gallery-title">从喜欢的画面开始</h2></div><p>免费查看大图 · ¥0.10 下载这张</p></div>
     <div class="gallery-filters">
       <div id="style-filter" class="chips" role="group" aria-label="按风格浏览"></div>
       <div class="field gallery-intent"><label for="intent-filter">按心愿筛选</label><select id="intent-filter"><option value="">全部心愿</option></select></div>
@@ -187,14 +191,25 @@
         <h2 id="art-title"></h2>
         <p id="art-description"></p>
         <div class="art-actions">
-          <a id="art-download" class="button secondary" download>下载壁纸 <span aria-hidden="true">↓</span></a>
+          <button id="art-download" class="button secondary" type="button" disabled>¥0.10 下载这张 <span aria-hidden="true">↓</span></button>
           <button id="art-customize" class="button quiet" type="button">用这张定制</button>
         </div>
-        <p class="field-note">PNG · 1080 × 2400 · 无叠加文字</p>
       </div>
     </div>
   </dialog>
 </main>
+<dialog id="purchase-dialog" class="purchase-dialog" aria-labelledby="purchase-title">
+  <button class="button quiet modal-close" id="purchase-close" type="button" aria-label="关闭购买确认">×</button>
+  <div class="eyebrow">YOUR WISHES, IN VIEW</div><h2 id="purchase-title">带走这张心愿</h2>
+  <div class="purchase-summary"><img id="purchase-image" alt="当前作品带水印预览"><div><h3 id="purchase-name"></h3><p id="purchase-type"></p><strong id="purchase-price"></strong></div></div>
+  <p class="field-note">购买当前作品版本的高清无水印下载；已购同版本可再次下载。下载失败可重试，不重复收费。</p>
+  <p class="field-note">无需登录即可购买。访客订单依赖本浏览器记录；清除数据或换设备可能无法找回，可选登录保存。</p>
+  <p id="purchase-mode" class="commerce-notice">正在检查支付环境…</p>
+  <details id="purchase-auth" hidden><summary>可选：登录保存购买记录</summary><p>无需登录即可直接购买。本浏览器可查看订单；清除浏览器数据或换设备可能无法找回。登录后会合并本浏览器的购买记录。</p><form id="account-form"><label for="account-name">账号（4–32 位字母、数字或下划线）</label><input id="account-name" autocomplete="username" minlength="4" maxlength="32" required pattern="[A-Za-z0-9_]{4,32}"><label for="account-password">密码（12–128 位）</label><input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required><div class="account-actions"><button class="button primary" type="submit" name="action" value="login">登录并保存</button><button class="button secondary" type="submit" name="action" value="register">注册并保存</button></div><p class="field-note">请妥善保存账号密码。当前沙箱版本尚未提供密码找回。</p></form></details>
+  <p id="purchase-status" class="commerce-status" role="status" aria-live="polite"></p>
+  <div id="purchase-actions" class="account-actions"><button id="purchase-pay" class="button primary" type="button" disabled>支付宝付款</button><button id="purchase-refresh" class="button secondary" type="button" hidden>查询支付结果</button><button id="purchase-download" class="button primary" type="button" hidden>下载无水印版</button></div>
+</dialog>
+<dialog id="my-dialog" class="my-drawer" aria-labelledby="my-title"><button id="my-close" class="button quiet modal-close" type="button" aria-label="关闭我的">×</button><div class="eyebrow">YOUR COLLECTION</div><h2 id="my-title">我的作品与订单</h2><p id="my-status" role="status"></p><div class="account-actions"><button id="my-login" class="button primary" type="button">登录／注册</button><button id="my-logout" class="button quiet" type="button" hidden>退出登录</button></div><h3>已购作品</h3><div id="my-works" class="my-list"></div><h3>订单记录</h3><div id="my-orders" class="my-list"></div></dialog>
 <footer class="site-footer"><div class="shell"><a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">✦</span>念念 Wishly</a><span>让心中所愿，每天可见。</span></div></footer>
 </body>
 </html>
