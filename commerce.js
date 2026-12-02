@@ -11,6 +11,7 @@ globalThis.WishlyCommerce=(()=>{
     const result=await response.json();if(!response.ok)throw Error(errors[result.error]||'操作未完成，请重试或稍后查看订单。');return result;
   }
   function actions(){
+    if(!el('purchase-pay'))return;
     el('purchase-pay').hidden=(!pending&&!order)||(order&&order.status!=='PENDING');
     el('purchase-pay').disabled=busy;
     el('purchase-refresh').hidden=!order;el('purchase-refresh').disabled=busy;
