@@ -13,10 +13,10 @@
 <script src="composition.js?v=1" defer></script>
 <script src="person-cutout.js?v=10" defer></script>
 <script src="portraits.js?v=13" defer></script>
-<link rel="stylesheet" href="commerce.css?v=2">
+<link rel="stylesheet" href="commerce.css?v=3">
 <script src="renderer.js?v=1" defer></script>
 <script src="watermark.js?v=1" defer></script>
-<script src="commerce.js?v=3" defer></script>
+<script src="commerce.js?v=4" defer></script>
 <script src="app.js?v=18" defer></script>
 </head>
 <body>
@@ -203,8 +203,6 @@
   <button class="button quiet modal-close" id="purchase-close" type="button" aria-label="关闭购买确认">×</button>
   <div class="eyebrow">YOUR WISHES, IN VIEW</div><h2 id="purchase-title">带走这张心愿</h2>
   <div class="purchase-summary"><img id="purchase-image" alt="当前作品带水印预览"><div><h3 id="purchase-name"></h3><p id="purchase-type"></p><strong id="purchase-price"></strong></div></div>
-  <p class="field-note">购买当前作品版本的高清无水印下载；已购同版本可再次下载。下载失败可重试，不重复收费。</p>
-  <p class="field-note">无需登录即可购买。保存访客找回码，换设备也可恢复购买记录；也可选择登录保存。</p>
   <p id="purchase-mode" class="commerce-notice">正在检查支付环境…</p>
   <details id="purchase-auth" hidden><summary>可选：登录保存购买记录</summary><p>登录后合并当前访客记录，原访客找回码将失效。请保存账号密码；当前尚无密码找回。不登录也可购买并保存访客找回码。</p><form id="account-form"><label for="account-name">账号（4–32 位字母、数字或下划线）</label><input id="account-name" autocomplete="username" minlength="4" maxlength="32" required pattern="[A-Za-z0-9_]{4,32}"><label for="account-password">密码（12–128 位）</label><input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required><div class="account-actions"><button class="button primary" type="submit" name="action" value="login">登录并保存</button><button class="button secondary" type="submit" name="action" value="register">注册并保存</button></div></form></details>
   <p id="purchase-status" class="commerce-status" role="status" aria-live="polite"></p>

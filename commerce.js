@@ -51,7 +51,7 @@ globalThis.WishlyCommerce=(()=>{
     work=await api('/api/works','POST',pending);describe(work);
     if(work.orderId||work.pendingOrderId){order=await api('/api/orders/'+(work.orderId||work.pendingOrderId));if(order.workId!==work.id)work=await api('/api/works/'+order.workId+'/state');describe(order);showOrder();}
     try{await preview();prepared=true;}catch(e){if(order?.status==='PAID'){showOrder();status('已付款，预览暂不可用；仍可尝试下载，不需要重新支付。');return;}throw e;}
-    if(order)showOrder();else status('作品已准备好，请确认这张画面和价格后付款。');
+    if(order)showOrder();else status('');
   }
   function clearRecoveryDisplay(){el('purchase-recovery-code').value='';el('purchase-recovery-result').hidden=true;}
   async function purchase(input,canvas){
