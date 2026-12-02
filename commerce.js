@@ -4,6 +4,7 @@ globalThis.WishlyCommerce=(()=>{
   let pending=null,work=null,order=null,authenticated=false,busy=false,resume=false;
   const errors={AUTH_REQUIRED:'当前购买会话不可用，请确认浏览器允许本站 Cookie，再重新打开作品。已付款订单不要重复支付。',INVALID_ACCOUNT:'账号需为 4–32 位字母数字或下划线，密码需为 12–128 位。',INVALID_CREDENTIALS:'账号或密码不正确。',ACCOUNT_EXISTS:'这个账号已存在，请登录或更换账号。',RATE_LIMITED:'操作较频繁，请稍后重试。',RENDERER_BUSY:'正在处理其他作品，请稍后重试。',RENDERER_NOT_CONFIGURED:'服务器尚未配置图片合成，请稍后重试。',SANDBOX_NOT_CONFIGURED:'支付宝沙箱尚未配置，暂不能付款。',PAYMENT_REQUIRED:'尚未确认购买，请先查询订单。',DOWNLOAD_EXPIRED:'下载链接已过期，请重新点击下载。',DOWNLOAD_NOT_READY:'已付款，下载准备中，请稍后重试。',QUERY_NOT_CONFIRMED:'支付结果仍在确认，请稍后查询，避免重复付款。',WORK_NOT_FOUND:'作品暂不可用，请查看订单或联系站点运营者。'};
   const status=text=>{el('purchase-status').textContent=text;};
+  Object.assign(errors,{INVALID_RECOVERY_CODE:'找回码不正确或已失效，请检查后重试。',LOGOUT_REQUIRED:'请先退出账号，再恢复访客购买记录。',ORDER_EXPIRED:'付款时限已到，请查询此订单结果；确认关闭后可重新下单。',STORAGE_BUSY:'文件服务暂时繁忙，请稍后重试。已付款订单不要再次支付。',RENDER_TIMEOUT:'图片处理超时，请重试当前作品。已付款权益会保留。'});
   async function api(path,method='GET',data){
     let response;try{response=await fetch(path,{method,headers:data?{'Content-Type':'application/json'}:{},credentials:'same-origin',...(data?{body:JSON.stringify(data)}:{})});}catch{throw Error('网络连接失败，请重试。已付款订单不要重复支付。');}
     const type=response.headers.get('content-type')||'';
@@ -79,7 +80,8 @@ globalThis.WishlyCommerce=(()=>{
     try{
       const me=await api('/api/me');authenticated=me.authenticated;el('my-login').hidden=authenticated;el('my-logout').hidden=!authenticated;
       el('my-works').replaceChildren();el('my-orders').replaceChildren();
-      el('my-status').textContent=authenticated?'已登录。已购同版本可重复下载。':'访客可直接购买。本浏览器可查看订单；清除浏览器数据或换设备可能无法找回。可选登录保存记录。';
+      el('my-status').textContent=authenticated?'已登录。已购同版本可重复下载。':'访客可直接购买。同一版本重复下载不收费；可保存找回码或选择登录，方便换设备找回。';
+      el('guest-recovery').hidden=authenticated;
       for(const w of me.works){const row=node('article');row.className='my-item';const img=node('img');img.src='/api/works/'+w.id+'/preview';img.alt=w.title;row.append(img,node('h4',w.title));const b=node('button','下载已购作品');b.className='button secondary';b.onclick=()=>{drawer.close();run(()=>openOrder(w.order_id));};row.append(b);el('my-works').append(row);}
       if(!me.works.length)el('my-works').textContent='还没有已购作品，先免费做一张喜欢的壁纸。';
       const labels={PENDING:'待付款／待确认',PAID:'已付款',CLOSED:'已关闭',REFUNDED:'已退款'};
@@ -88,6 +90,14 @@ globalThis.WishlyCommerce=(()=>{
     }catch(e){el('my-status').textContent=e.message;}
   }
   el('my-open').onclick=my;el('my-close').onclick=()=>el('my-dialog').close();
+  el('recovery-create').onclick=async()=>{
+    const b=el('recovery-create');if(b.disabled)return;b.disabled=true;
+    try{const r=await api('/api/guest/recovery','POST');el('recovery-code').value=r.code;el('recovery-result').hidden=false;el('recovery-code').select();el('recovery-status').textContent='请复制并妥善保存，关闭此页面后不会再次显示。';}catch(e){el('recovery-status').textContent=e.message;}finally{b.disabled=false;}
+  };
+  el('recovery-form').onsubmit=async e=>{
+    e.preventDefault();const b=e.currentTarget.querySelector('button');if(b.disabled)return;b.disabled=true;
+    try{await api('/api/guest/restore','POST',{code:el('recovery-input').value.trim()});el('recovery-input').value='';el('recovery-code').value='';el('recovery-result').hidden=true;await my();el('recovery-status').textContent='购买记录已恢复。';}catch(error){el('recovery-status').textContent=error.message;}finally{b.disabled=false;}
+  };
   el('my-login').onclick=()=>{el('my-dialog').close();pending=null;order=null;work=null;resume=false;el('purchase-name').textContent='保存你的心愿作品';el('purchase-type').textContent='登录／注册';el('purchase-price').textContent='';el('purchase-image').removeAttribute('src');el('purchase-auth').open=true;dialog.showModal();run(environment);};
   el('my-logout').onclick=async()=>{try{await api('/api/auth/logout','POST');await my();}catch(e){el('my-status').textContent=e.message;}};
   const id=new URLSearchParams(location.search).get('order');

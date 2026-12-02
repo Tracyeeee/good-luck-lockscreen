@@ -9,9 +9,10 @@ import {Works} from '../src/works.mjs';
 import {Entitlements} from '../src/entitlements.mjs';
 import {Renderer,root,artworks} from '../src/render.mjs';
 import {createCommerceApp} from '../src/commerce-server.mjs';
+import {RenderClient} from '../src/render-client.mjs';
 
 test('real renderer produces a distinct watermarked preview and clean private final',async()=>{
-  const renderer=new Renderer();
+  const renderer=new RenderClient();
   try{
     const output=await renderer.render({kind:'wallpaper_download',artId:artworks[0].id});
     assert.ok(output.final.length>10000);assert.ok(output.preview.length>10000);
@@ -92,11 +93,14 @@ test('guest buys without registration, keeps private access, and can later bind 
     const order=await json('/api/orders','POST',{workId:work.id});assert.equal(order.amount,10);
     p.notify({app_id:'test-app',seller_id:'test-seller',notify_id:'guest-N1',notify_type:'trade_status_sync',sign_type:'RSA2',sign:'valid',out_trade_no:order.id,total_amount:'0.10',trade_status:'TRADE_SUCCESS',trade_no:'202612020002'});
     const ticket=await json('/api/works/'+work.id+'/ticket','POST');assert.equal(await(await req(ticket.url)).text(),'private');
+    const recovery=await json('/api/guest/recovery','POST');assert.match(recovery.code,/^[a-f0-9]{48}$/);
+    cookie='';const restore=await req('/api/guest/restore','POST',{code:recovery.code});assert.equal(restore.status,200);cookie=restore.headers.get('set-cookie').split(';')[0];assert.equal((await json('/api/me')).orders[0].id,order.id);
     const account=await req('/api/auth/register','POST',{username:'guest_saved',password:'a sufficiently long password'});assert.equal(account.status,200);cookie=account.headers.getSetCookie().find(c=>c.startsWith('wishly_session=')).split(';')[0];
     const saved=await json('/api/me');assert.equal(saved.authenticated,true);assert.equal(saved.works.length,1);assert.equal(saved.orders[0].id,order.id);
     const restored=await json('/api/works','POST',{kind:'wallpaper_download',artId:'career-letter'});assert.equal(restored.id,work.id);
     assert.equal((await json('/api/orders','POST',{workId:restored.id})).id,order.id);
     assert.equal(await(await req(ticket.url)).text(),'private');
     cookie=guestCookie;assert.equal((await req('/api/orders/'+order.id)).status,401);
+    cookie='';assert.equal((await req('/api/guest/restore','POST',{code:recovery.code})).status,400);
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r));p.close();}
 });

@@ -125,7 +125,7 @@ label small,summary small{font-weight:400;color:var(--muted);margin-left:5px}
 .switcher button[aria-pressed=true]{background:#44305a;color:#fff}
 .secondary{background:#ead8ff;color:#241335}
 .secondary:hover{background:#f6eaff}
-.secondary:not([href]){opacity:.5;pointer-events:none}
+a.secondary:not([href]),button.secondary:disabled{opacity:.5;pointer-events:none}
 .quiet{border-color:#715c8a;color:#e9d8fd;background:transparent}
 .quiet:hover{background:#362647}
 .download-status{color:var(--muted);font-size:11px;margin-top:8px;text-align:center;min-height:16px}

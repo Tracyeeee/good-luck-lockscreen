@@ -69,6 +69,24 @@ test('pending transactions are reconciled independently of browser and after res
   const f=fixture();f.setResult({...f.notification,code:'10000',seller_id:undefined});
   await f.payments.reconcile();assert.equal(f.payments.balance(f.session.owner),3);f.payments.close();
 });
+test('old pending orders keep reconciling and expired unpaid checkouts close only after a verified result',async()=>{
+  const f=fixture();
+  try{
+    f.payments.db.exec('UPDATE orders SET created=0');assert.throws(()=>f.payments.checkout(f.order.id,f.session.owner,'http://localhost'),/ORDER_EXPIRED/);
+    f.setResult(Error('network error'));await f.payments.reconcile();assert.equal(f.payments.order(f.order.id,f.session.owner).status,'PENDING');
+    f.payments.db.exec('DELETE FROM checks');f.setResult({code:'40004',sub_code:'ACQ.TRADE_NOT_EXIST'});await f.payments.reconcile();assert.equal(f.payments.order(f.order.id,f.session.owner).status,'CLOSED');
+  }finally{f.payments.close();}
+});
+test('refund notifications require a signed query before externally closed paid trades revoke access',async()=>{
+  const f=fixture();
+  try{
+    f.payments.notify(f.notification);f.payments.notify({...f.notification,notify_id:'refund-outside',out_biz_no:'external',refund_fee:'0.01',trade_status:'TRADE_CLOSED'});
+    assert.equal(f.payments.balance(f.session.owner),3);
+    f.setResult({...f.notification,seller_id:undefined,code:'10000',trade_status:'TRADE_CLOSED'});await f.payments.reconcile();
+    assert.equal(f.payments.balance(f.session.owner),0);assert.equal(f.payments.order(f.order.id,f.session.owner).status,'REFUNDED');
+    f.payments.notify({...f.notification,notify_id:'late-paid'});assert.equal(f.payments.balance(f.session.owner),0);
+  }finally{f.payments.close();}
+});
 test('refund retries preserve original request and uncertain results do not revoke credits',async()=>{
   const f=fixture();f.payments.notify(f.notification);
   await assert.rejects(()=>f.payments.refund(f.order.id,f.session.owner,'0.02'));

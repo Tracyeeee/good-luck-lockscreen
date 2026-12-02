@@ -4,6 +4,7 @@ import {chromium} from 'playwright-core';
 import sharp from 'sharp';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
 
 export const root=fileURLToPath(new URL('../../',import.meta.url));
 const context=vm.createContext({});
@@ -13,6 +14,7 @@ const scripts=['wallpaper.js','portraits.js','renderer.js','watermark.js'].map(x
 const sources=new Map();
 function original(id){
   if(!artworks.some(a=>a.id===id))throw Error('INVALID_ARTWORK');
+  if(!sources.has(id)&&sources.size>=8)sources.delete(sources.keys().next().value);
   if(!sources.has(id))sources.set(id,'data:image/jpeg;base64,'+readFileSync(join(root,'art',id+'.jpg')).toString('base64'));
   return sources.get(id);
 }
@@ -23,6 +25,15 @@ async function normalize(data){
 }
 export class Renderer {
   constructor(){this.waiting=0;this.tail=Promise.resolve();}
+  version(job){
+    const h=createHash('sha256');for(const script of scripts)h.update(script);
+    h.update(readFileSync(join(root,'server/package-lock.json')));
+    h.update(process.platform+'|'+(process.env.RENDER_ENV_VERSION||'default'));
+    if(job.artId!=='upload')h.update(original(job.artId));
+    const pc=vm.createContext({});vm.runInContext(scripts[1]+';globalThis.people=portraits.people;',pc);
+    for(const p of job.recipe?.portrait||[])if(p.id!=='upload'){const person=pc.people.find(x=>x.id===p.id);if(!person)throw Error('INVALID_RECIPE');h.update(readFileSync(join(root,person.path)));}
+    return h.digest('hex');
+  }
   async browser(){
     if(!this.instance){
       const executablePath=process.env.CHROMIUM_PATH||['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/chromium','/usr/bin/chromium-browser','/usr/bin/google-chrome'].find(existsSync);

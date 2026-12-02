@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash } from 'node:crypto';
 import {catalog} from './catalog.mjs';
+import {migrate,addColumn} from './migrations.mjs';
 
 export const product = Object.freeze({id:'sandbox-3', name:'好运锁屏沙箱测试次数包', cents:1, credits:3});
 export const gatewayUrl = 'https://openapi-sandbox.dl.alipaydev.com/gateway.do';
@@ -14,7 +15,7 @@ export class Payments {
   constructor({file=':memory:', gateway, appId, sellerId}) {
     this.gateway=gateway; this.appId=appId; this.sellerId=sellerId;
     this.db=new DatabaseSync(file);
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
+    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, owner TEXT NOT NULL, amount INTEGER NOT NULL,
         credits INTEGER NOT NULL, status TEXT NOT NULL, trade_no TEXT UNIQUE, created INTEGER NOT NULL);
@@ -25,20 +26,24 @@ export class Payments {
         amount INTEGER NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS checks(order_id TEXT PRIMARY KEY,next_check INTEGER NOT NULL);
     `);
-    const columns=this.db.prepare('PRAGMA table_info(orders)').all().map(c=>c.name);
-    if(!columns.includes('product_id'))this.db.exec('ALTER TABLE orders ADD COLUMN product_id TEXT; ALTER TABLE orders ADD COLUMN work_id TEXT;');
+    migrate(this.db,'payments',1,()=>{
+      for(const field of ['product_id','work_id'])addColumn(this.db,'orders',field,'TEXT');
+      addColumn(this.db,'sessions','owner','TEXT');
+      this.db.exec('CREATE INDEX IF NOT EXISTS orders_owner_created ON orders(owner,created); CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner);');
+    });
     this.db.exec(`CREATE TABLE IF NOT EXISTS purchased_works(owner TEXT NOT NULL,work_id TEXT NOT NULL,order_id TEXT NOT NULL UNIQUE REFERENCES orders(id),delivered INTEGER,PRIMARY KEY(owner,work_id));`);
+    this.db.exec("CREATE TABLE IF NOT EXISTS payment_events(order_id TEXT PRIMARY KEY,state TEXT NOT NULL)");
   }
   close(){this.db.close()}
   session(token,maxAge=7*86400000) {
     const hash=t=>createHash('sha256').update(t).digest('hex');
     if(token&&/^[a-f0-9]{64}$/.test(token)) {
       const owner=hash(token);
-      if(this.db.prepare('SELECT 1 FROM sessions WHERE token_hash=? AND expires>?').get(owner,Date.now())) return {owner};
+      const row=this.db.prepare('SELECT owner FROM sessions WHERE token_hash=? AND expires>?').get(owner,Date.now());if(row)return {owner:row.owner||owner};
     }
     token=randomBytes(32).toString('hex');
     const owner=hash(token);
-    this.db.prepare('INSERT INTO sessions VALUES(?,?)').run(owner,Date.now()+maxAge);
+    this.db.prepare('INSERT INTO sessions(token_hash,expires,owner) VALUES(?,?,?)').run(owner,Date.now()+maxAge,owner);
     return {owner,token};
   }
   list(owner) {return this.db.prepare(`SELECT o.id,o.amount,o.credits,o.status,o.created,o.product_id,o.work_id,r.id AS refund_id,r.status AS refund_status
@@ -60,7 +65,7 @@ export class Payments {
     if(!this.gateway)throw Error('SANDBOX_NOT_CONFIGURED');
     const item=catalog[work.kind];if(!item||work.owner!==owner||work.status!=='READY')throw Error('INVALID_WORK');
     const purchased=this.db.prepare('SELECT order_id FROM purchased_works WHERE owner=? AND work_id=?').get(owner,work.id);
-    if(purchased)return this.order(purchased.order_id,owner);
+    if(purchased){const o=this.order(purchased.order_id,owner);if(o.status==='PAID')return o;}
     const pending=this.db.prepare("SELECT id FROM orders WHERE owner=? AND work_id=? AND status='PENDING' ORDER BY created DESC LIMIT 1").get(owner,work.id);
     if(pending)return this.order(pending.id,owner);
     const id='SB'+randomBytes(16).toString('hex');
@@ -70,11 +75,12 @@ export class Payments {
   checkout(id,owner,origin,notifyOrigin) {
     const order=this.order(id,owner);
     if(order.status!=='PENDING') throw Error('ORDER_NOT_PENDING');
+    if(Date.now()-order.created>=15*60000)throw Error('ORDER_EXPIRED');
     return this.gateway.pageExecute('alipay.trade.page.pay','POST',{
       returnUrl:origin+'/payment-return?order='+encodeURIComponent(id),
       ...(notifyOrigin?{notifyUrl:notifyOrigin+'/api/alipay/notify'}:{}),
       bizContent:{out_trade_no:id,total_amount:(order.amount/100).toFixed(2),subject:catalog[order.product_id]?.name??product.name,
-        product_code:'FAST_INSTANT_TRADE_PAY',timeout_express:'15m'}
+        product_code:'FAST_INSTANT_TRADE_PAY',timeout_express:Math.max(1,Math.floor((order.created+15*60000-Date.now())/60000))+'m'}
     });
   }
   apply(data, requireSeller=true) {
@@ -82,6 +88,7 @@ export class Payments {
     if(!order) throw Error('ORDER_NOT_FOUND');
     if((requireSeller||data.seller_id!=null)&&data.seller_id!==this.sellerId) throw Error('TRADE_MISMATCH');
     if(cents(data.total_amount)!==order.amount) throw Error('TRADE_MISMATCH');
+    if(order.trade_no&&data.trade_no!==order.trade_no)throw Error('TRADE_MISMATCH');
     if(!['WAIT_BUYER_PAY','TRADE_CLOSED','TRADE_SUCCESS','TRADE_FINISHED'].includes(data.trade_status)) throw Error('UNKNOWN_TRADE_STATUS');
     if(['TRADE_SUCCESS','TRADE_FINISHED'].includes(data.trade_status)) {
       if(typeof data.trade_no!=='string'||!/^\d{1,64}$/.test(data.trade_no)) throw Error('INVALID_TRADE_NO');
@@ -95,6 +102,9 @@ export class Payments {
         }
         this.db.exec('COMMIT');
       } catch(error) {this.db.exec('ROLLBACK');throw error}
+    } else if(order.status==='PAID'&&data.trade_status==='TRADE_CLOSED') {
+      // A verified terminal close after payment indicates a fully refunded trade.
+      this.completeRefund({order_id:order.id,id:null});
     } else if(!['PAID','REFUNDED'].includes(order.status)&&data.trade_status==='TRADE_CLOSED') {
       this.db.prepare('UPDATE orders SET status=? WHERE id=?').run('CLOSED',order.id);
     }
@@ -106,6 +116,7 @@ export class Payments {
     if(data.notify_type!=='trade_status_sync'||!data.notify_id||!data.trade_no) throw Error('INVALID_NOTIFICATION');
     const order=this.db.prepare('SELECT * FROM orders WHERE id=?').get(data.out_trade_no);
     if(!order||data.seller_id!==this.sellerId||cents(data.total_amount)!==order.amount) throw Error('TRADE_MISMATCH');
+    if(order.trade_no&&data.trade_no!==order.trade_no)throw Error('TRADE_MISMATCH');
     const event=[data.trade_status,data.out_biz_no||'',data.gmt_refund||'',data.refund_fee||''].join('|');
     const prior=this.db.prepare('SELECT * FROM notifications WHERE id=?').get(data.notify_id);
     if(prior) {
@@ -114,18 +125,26 @@ export class Payments {
     }
     // Refund and settlement events never issue purchase credits.
     if(!data.out_biz_no&&!data.gmt_refund&&!data.refund_fee) this.apply(data);
+    else {
+      // Refund-like notifications trigger a signed query; their amounts alone do not revoke access.
+      this.db.prepare('INSERT OR REPLACE INTO checks VALUES(?,0)').run(order.id);
+      this.db.prepare("INSERT INTO payment_events(order_id,state) VALUES(?,'PENDING') ON CONFLICT(order_id) DO UPDATE SET state='PENDING'").run(order.id);
+    }
     this.db.prepare('INSERT INTO notifications VALUES(?,?,?,?)').run(data.notify_id,order.id,data.trade_no,event);
     return this.order(order.id,order.owner);
   }
   async refresh(id,owner) {
-    this.order(id,owner);
+    const order=this.order(id,owner);
     if(!this.gateway) throw Error('SANDBOX_NOT_CONFIGURED');
     // The supplied guide uses the v2 protocol. Require SDK response verification.
     const response=await this.gateway.exec('alipay.trade.query',{bizContent:{out_trade_no:id}},{validateSign:true});
-    if(response.code!=='10000') throw Error('QUERY_NOT_CONFIRMED');
+    if(response.code!=='10000') {
+      if(response.sub_code==='ACQ.TRADE_NOT_EXIST'&&order.status==='PENDING'&&Date.now()-order.created>=15*60000){this.db.prepare("UPDATE orders SET status='CLOSED' WHERE id=? AND status='PENDING'").run(id);return this.order(id,owner);}
+      throw Error('QUERY_NOT_CONFIRMED');
+    }
     if(response.out_trade_no!==id) throw Error('TRADE_MISMATCH');
     // Query authenticates the configured merchant; seller_id is not guaranteed in its schema.
-    return this.apply(response,false);
+    const result=this.apply(response,false);this.db.prepare("UPDATE payment_events SET state='CHECKED' WHERE order_id=?").run(id);return result;
   }
   async execute(method,bizContent) {
     if(!this.gateway) throw Error('SANDBOX_NOT_CONFIGURED');
@@ -165,7 +184,7 @@ export class Payments {
   completeRefund(refund) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      this.db.prepare("UPDATE refunds SET status='SUCCEEDED' WHERE id=?").run(refund.id);
+      this.db.prepare("UPDATE refunds SET status='SUCCEEDED' WHERE order_id=?").run(refund.order_id);
       this.db.prepare("UPDATE orders SET status='REFUNDED' WHERE id=?").run(refund.order_id);
       this.db.prepare('UPDATE credits SET amount=0 WHERE order_id=?').run(refund.order_id);
       this.db.prepare('DELETE FROM purchased_works WHERE order_id=?').run(refund.order_id);
@@ -187,9 +206,9 @@ export class Payments {
     this.reconciling=true;
     try {
       const rows=this.db.prepare(`SELECT o.* FROM orders o LEFT JOIN checks c ON c.order_id=o.id
-        WHERE o.status='PENDING' AND o.created>? AND COALESCE(c.next_check,0)<=? ORDER BY o.created LIMIT 10`).all(Date.now()-86400000,Date.now());
+        WHERE (o.status='PENDING' OR EXISTS(SELECT 1 FROM payment_events e WHERE e.order_id=o.id AND e.state='PENDING')) AND COALESCE(c.next_check,0)<=? ORDER BY COALESCE(c.next_check,0),o.created LIMIT 10`).all(Date.now());
       for(const order of rows) {
-        this.db.prepare('INSERT OR REPLACE INTO checks VALUES(?,?)').run(order.id,Date.now()+60000);
+        this.db.prepare('INSERT OR REPLACE INTO checks VALUES(?,?)').run(order.id,Date.now()+(Date.now()-order.created>86400000?3600000:60000));
         try {await this.refresh(order.id,order.owner)} catch {/* Unknown results remain pending for retry. */}
       }
       for(const r of this.db.prepare("SELECT r.order_id,o.owner FROM refunds r JOIN orders o ON o.id=r.order_id WHERE r.status='PENDING' AND r.created<? LIMIT 10").all(Date.now()-10000)) {

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { AlipaySdk } from 'alipay-sdk';
 import { gatewayUrl } from './payments.mjs';
 
-export const configPath=fileURLToPath(new URL('../.alipay-sandbox.json',import.meta.url));
+export const configPath=process.env.ALIPAY_SANDBOX_CONFIG||fileURLToPath(new URL('../.alipay-sandbox.json',import.meta.url));
 export function loadSandbox() {
   const config=JSON.parse(readFileSync(configPath,'utf8'));
   const app=config.appIds?.[0],sellerId=config.sandboxAccounts?.partner?.userId;

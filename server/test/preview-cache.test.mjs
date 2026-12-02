@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PreviewCache} from '../src/preview-cache.mjs';
 import {fileURLToPath} from 'node:url';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const file=fileURLToPath(new URL('../src/render.mjs',import.meta.url));
+test('public preview disk cache survives a process restart',async()=>{
+  const directory=mkdtempSync(join(tmpdir(),'wishly-previews-'));let calls=0;
+  const render=async()=>{calls++;return Buffer.from('public-watermarked-preview');};
+  try{const a=await new PreviewCache({directory,render}).get(file,'thumb');const b=await new PreviewCache({directory,render}).get(file,'thumb');assert.equal(calls,1);assert.equal(a.etag,b.etag);}
+  finally{rmSync(directory,{recursive:true,force:true});}
+});
 test('duplicate preview requests share one transformation and sizes remain independent',async()=>{
   let calls=0;
   const c=new PreviewCache({render:async(_,size)=>{calls++;return Buffer.from(size);}});
