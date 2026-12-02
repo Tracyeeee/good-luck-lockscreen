@@ -2,14 +2,15 @@ import {createServer} from 'node:http';
 import {readFileSync,realpathSync,statSync} from 'node:fs';
 import {join,resolve,extname,sep} from 'node:path';
 import {catalog} from './catalog.mjs';
-import {root,previewAsset} from './render.mjs';
+import {root} from './render.mjs';
+import {PreviewCache} from './preview-cache.mjs';
 
 const staticFiles=new Set(['index.html','style.css','app.js','wallpaper.js','portraits.js','person-cutout.js','bazi.js','renderer.js','watermark.js','commerce.js','commerce.css','vendor/lunar.js']);
 async function body(req){let length=0;const chunks=[];for await(const chunk of req){length+=chunk.length;if(length>32*1024*1024)throw Error('BODY_TOO_LARGE');chunks.push(chunk);}return Buffer.concat(chunks).toString('utf8');}
 function parseForm(text){const out=Object.create(null);for(const [k,v]of new URLSearchParams(text)){if(Object.hasOwn(out,k))throw Error('DUPLICATE_PARAMETER');out[k]=v;}return out;}
 export function createCommerceApp({payments,works,accounts,publicOrigin=''}){
   if(publicOrigin){const u=new URL(publicOrigin);if(u.protocol!=='https:'||u.origin!==publicOrigin)throw Error('INVALID_PUBLIC_ORIGIN');}
-  const assetCache=new Map(),limits=new Map(),refreshes=new Map();
+  const assetCache=new PreviewCache(),limits=new Map(),refreshes=new Map();
   function limit(key,max,interval=600000){const now=Date.now();for(const [k,r]of limits)if(r.until<now)limits.delete(k);let r=limits.get(key);if(!r){r={n:0,until:now+interval};limits.set(key,r);}if(++r.n>max)throw Error('RATE_LIMITED');}
   return createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');
@@ -98,8 +99,11 @@ export function createCommerceApp({payments,works,accounts,publicOrigin=''}){
       if(/^art\/[a-zA-Z0-9_./-]+\.(jpg|jpeg|png|webp)$/i.test(file)){
         const base=realpathSync(join(root,'art')),candidate=realpathSync(resolve(root,file));
         if(!candidate.startsWith(base+sep)||!statSync(candidate).isFile())return send(404,{error:'NOT_FOUND'});
-        let bytes=assetCache.get(candidate);if(!bytes){bytes=await previewAsset(candidate);if(assetCache.size>=80)assetCache.clear();assetCache.set(candidate,bytes);}
-        return send(200,bytes,'image/png');
+        const variant=url.searchParams.get('size')==='thumb'?'thumb':'preview';
+        const asset=await assetCache.get(candidate,variant);
+        res.setHeader('Cache-Control','public, max-age=86400');res.setHeader('ETag',asset.etag);
+        if(req.headers['if-none-match']===asset.etag){res.writeHead(304);return res.end();}
+        return send(200,asset.bytes,'image/webp');
       }
       return send(404,{error:'NOT_FOUND'});
     }catch(error){

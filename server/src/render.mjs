@@ -80,9 +80,11 @@ export class Renderer {
   async close(){if(this.instance)await this.instance.close();}
 }
 
-export async function previewAsset(file){
-  const base=await sharp(file,{limitInputPixels:25e6}).resize({width:540,height:1200,fit:'inside',withoutEnlargement:true}).png().toBuffer();
+export async function previewAsset(file,variant='preview'){
+  const thumb=variant==='thumb';
+  const base=await sharp(file,{limitInputPixels:25e6}).resize({width:thumb?240:540,height:thumb?534:1200,fit:'inside',withoutEnlargement:true}).png().toBuffer();
   const {width,height}=await sharp(base).metadata();
-  const lines=[];for(let y=40;y<height;y+=130)for(let x=0;x<width;x+=250)lines.push(`<text x="${x}" y="${y}" fill="white" fill-opacity="0.36" stroke="#241735" stroke-width="0.35" font-size="17" font-family="sans-serif">Wishly · 预览</text>`);
-  return sharp(base).composite([{input:Buffer.from(`<svg width="${width}" height="${height}">${lines.join('')}</svg>`),blend:'atop'}]).png().toBuffer();
+  const font=thumb?11:17,stepX=thumb?135:250,stepY=thumb?85:130;
+  const lines=[];for(let y=25;y<height;y+=stepY)for(let x=0;x<width;x+=stepX)lines.push(`<text x="${x}" y="${y}" fill="white" fill-opacity="0.36" stroke="#241735" stroke-width="0.35" font-size="${font}" font-family="sans-serif">Wishly · 预览</text>`);
+  return sharp(base).composite([{input:Buffer.from(`<svg width="${width}" height="${height}">${lines.join('')}</svg>`),blend:'atop'}]).webp({quality:thumb?65:78,alphaQuality:90}).toBuffer();
 }

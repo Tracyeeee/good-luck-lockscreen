@@ -25,7 +25,7 @@ const uploadHint = uploadStatus.textContent;
 let uploaded = null;
 let uploadRequest = 0;
 const themes = Object.entries(wallpaper.themes);
-const artUrl = id => globalThis.WALLPAPER_ART?.[id] ?? "art/" + id + ".jpg";
+const artUrl = (id,size='preview') => globalThis.WALLPAPER_ART?.[id] ?? "art/" + id + ".jpg?size="+size+"&v=2";
 const siteUrl = "https://tracyeeee.github.io/good-luck-lockscreen/";
 const exportError = error => error.name === "SecurityError"
   ? "浏览器限制了此页面导出。请在浏览器中打开念念 Wishly 网站后重试。"
@@ -68,7 +68,8 @@ function configureTheme(theme, selected = "auto") {
     radio.value = art.id;
     radio.checked = selected === art.id;
     const image = document.createElement("img");
-    image.src = artUrl(art.id);
+    image.src = artUrl(art.id,'thumb');
+    image.decoding='async';image.width=240;image.height=534;
     image.alt = "";
     image.loading = "lazy";
     if (art.style === "tarot") label.classList.add("tarot-card");
@@ -597,7 +598,8 @@ function showGallery() {
     button.className = "gallery-card" + (art.style === "tarot" ? " tarot-card" : "");
     button.dataset.artId = art.id;
     const image = document.createElement("img");
-    image.src = artUrl(art.id);
+    image.src = artUrl(art.id,'thumb');
+    image.decoding='async';image.width=240;image.height=534;
     image.alt = "";
     image.loading = "lazy";
     const caption = document.createElement("span");

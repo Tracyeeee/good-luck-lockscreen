@@ -66,7 +66,13 @@ test('HTTP commerce binds prices and work versions, protects originals, and rech
     const newTicket=await json('/api/works/'+a.id+'/ticket','POST');
     p.db.prepare("UPDATE orders SET status='REFUNDED' WHERE id=?").run(order.id);assert.equal((await request(newTicket.url)).status,403);
     assert.equal((await request('/server/data/sandbox.sqlite')).status,404);assert.equal((await request('/.alipay-sandbox.json')).status,404);
-    const staticImage=await request('/art/career-letter.jpg');assert.equal(staticImage.status,200);assert.equal(staticImage.headers.get('content-type'),'image/png');
+    const staticImage=await request('/art/career-letter.jpg');assert.equal(staticImage.status,200);assert.equal(staticImage.headers.get('content-type'),'image/webp');
+    assert.match(staticImage.headers.get('cache-control'),/public/);
+    const cached=await fetch(origin+'/art/career-letter.jpg',{headers:{'If-None-Match':staticImage.headers.get('etag')}});assert.equal(cached.status,304);
+    const small=await request('/art/career-letter.jpg?size=thumb&v=2');
+    const smallBytes=Buffer.from(await small.arrayBuffer()),largeBytes=Buffer.from(await staticImage.arrayBuffer());
+    assert.ok(smallBytes.length<largeBytes.length);assert.equal((await sharp(smallBytes).metadata()).width,240);
+    assert.equal((await request('/api/me')).headers.get('cache-control'),'no-store');
     assert.equal((await request('/')).status,200);
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r));p.close();}
 });
