@@ -52,7 +52,11 @@ globalThis.WishlyCommerce=(()=>{
     if(!order)order=await api('/api/orders','POST',{workId:work.id});
     if(order.status==='PAID'){showOrder();return;}
     sessionStorage.setItem('wishly-return',order.id);
-    const form=document.createElement('form');form.method='POST';form.action='/api/orders/'+order.id+'/checkout';document.body.append(form);form.submit();
+    // Fetch keeps the same-origin check even in embedded browsers whose native
+    // form navigation sends a null Origin. Render only our SDK checkout response.
+    const checkout=await fetch('/api/orders/'+order.id+'/checkout',{method:'POST',credentials:'same-origin'});
+    if(!checkout.ok){const error=await checkout.json();throw Error(errors[error.error]||'暂时无法打开收银台，请稍后重试同一订单。');}
+    const html=await checkout.text();document.open();document.write(html);document.close();
   });
   el('purchase-refresh').onclick=()=>run(async()=>{order=await api('/api/orders/'+order.id+'/refresh','POST');showOrder();});
   el('purchase-download').onclick=()=>run(async()=>{
