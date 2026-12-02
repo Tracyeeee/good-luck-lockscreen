@@ -6,6 +6,7 @@ globalThis.WishlyCommerce=(()=>{
   const errors={AUTH_REQUIRED:'购买会话不可用，请确认允许本站 Cookie。已付款订单不要重复支付。',INVALID_ACCOUNT:'账号需为 4–32 位字母数字或下划线，密码需为 12–128 位。',INVALID_CREDENTIALS:'账号或密码不正确。',ACCOUNT_EXISTS:'这个账号已存在，请登录或更换账号。',RATE_LIMITED:'操作较频繁，请稍后重试。',RENDERER_BUSY:'正在处理其他作品，请稍后重试。',RENDERER_NOT_CONFIGURED:'图片服务暂不可用，请稍后重试。',SANDBOX_NOT_CONFIGURED:'支付宝沙箱尚未配置，暂不能付款。',PAYMENT_REQUIRED:'尚未确认购买，请先查询订单。',REFUND_PENDING:'退款处理中，下载暂不可用。请勿重复购买。',DOWNLOAD_EXPIRED:'下载链接已过期，请重新点击下载。',DOWNLOAD_NOT_READY:'已付款，文件正在准备，请稍后重试，不会再次收费。',QUERY_NOT_CONFIRMED:'支付结果仍在确认，请稍后查询，避免重复付款。',PAYMENT_RESULT_PENDING:'支付结果待确认，请稍后查询，避免重复付款。',WORK_NOT_FOUND:'作品暂不可用，请查看订单或联系运营者。',INVALID_RECOVERY_CODE:'找回码不正确或已失效。',LOGOUT_REQUIRED:'请先退出账号，再恢复访客记录。',ORDER_EXPIRED:'付款时限已到，请查询此订单结果；确认关闭后可重新下单。',STORAGE_BUSY:'文件服务暂时繁忙，请稍后重试。已付款订单不要再次支付。',RENDER_TIMEOUT:'图片处理超时，请重试当前作品。已付款权益保留。'};
   const status=text=>{el('purchase-status').textContent=text;};
   errors.ORDER_REVIEW_REQUIRED='这张作品有需要核对的旧订单，请先查询并确认关闭，避免重复付款。';
+  errors.PAYMENTS_NOT_ENABLED='正式收款尚未开放，请稍后再试。';
   async function api(path,method='GET',data){
     let response;try{response=await fetch(path,{method,headers:data?{'Content-Type':'application/json'}:{},credentials:'same-origin',...(data?{body:JSON.stringify(data)}:{})});}catch{throw Error('网络连接失败，请重试。已付款订单不要重复支付。');}
     if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('当前页面未连接购买服务，请通过本站服务打开。');
@@ -127,6 +128,6 @@ globalThis.WishlyCommerce=(()=>{
   };
   el('my-login').onclick=()=>{el('my-dialog').close();pending=null;order=null;work=null;prepared=false;resume=false;clearRecoveryDisplay();el('purchase-name').textContent='保存你的心愿作品';el('purchase-type').textContent='登录／注册';el('purchase-price').textContent='';el('purchase-image').removeAttribute('src');el('purchase-auth').open=true;dialog.showModal();run(environment);};
   el('my-logout').onclick=async()=>{try{await api('/api/auth/logout','POST');await my();}catch(e){el('my-status').textContent=e.message;}};
-  const id=new URLSearchParams(location.search).get('order');if(location.pathname==='/payment-return'&&id&&/^SB[a-f0-9]{32}$/.test(id)){sessionStorage.setItem('wishly-return',id);run(()=>openOrder(id));}
+  const id=new URLSearchParams(location.search).get('order');if(location.pathname==='/payment-return'&&id&&/^(?:SB|PR)[a-f0-9]{32}$/.test(id)){sessionStorage.setItem('wishly-return',id);run(()=>openOrder(id));}
   return {purchase};
 })();

@@ -9,26 +9,30 @@ import {RenderClient} from './render-client.mjs';
 import {FileStore} from './file-store.mjs';
 import {backupData} from './backup.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import { loadSandbox,configPath } from './config.mjs';
+import { loadSandbox,loadProduction,loadPaymentSettings } from './config.mjs';
 
-if(process.env.NODE_ENV==='production') throw Error('This harness is sandbox-only, not a production checkout.');
 process.umask(0o077);
+const settings=loadPaymentSettings(),configPath=settings.configPath;
+let paymentConfig={};
+if(settings.environment==='production')paymentConfig=loadProduction(configPath);
+else if(existsSync(configPath))paymentConfig=loadSandbox(configPath);
+else console.log('Payment sandbox not configured; previews remain available.');
 const data=resolve(process.env.WISHLY_DATA_DIR||fileURLToPath(new URL('../data/',import.meta.url)));
 mkdirSync(data,{recursive:true});
-if(existsSync(join(data,'sandbox.sqlite'))){
-  const check=new DatabaseSync(join(data,'sandbox.sqlite'),{readOnly:true});
+const databasePath=join(data,settings.database);
+if(settings.environment==='production'&&existsSync(join(data,'sandbox.sqlite')))throw Error('PRODUCTION_REQUIRES_SEPARATE_DATA_DIRECTORY');
+if(existsSync(databasePath)){
+  const check=new DatabaseSync(databasePath,{readOnly:true});
   let version=0;try{version=check.prepare("SELECT version FROM schema_versions WHERE name='works-files'").get()?.version||0;}catch{}finally{check.close();}
-  if(version<3){const backups=join(data,'backups');mkdirSync(backups,{recursive:true,mode:0o700});await backupData(data,join(backups,'before-files-'+Date.now()));console.log('Verified pre-migration backup saved.');}
+  if(version<3){const backups=join(data,'backups');mkdirSync(backups,{recursive:true,mode:0o700});await backupData(data,join(backups,'before-files-'+Date.now()),{database:settings.database});console.log('Verified pre-migration backup saved.');}
 }
-let sandbox={};
-if(existsSync(configPath))sandbox=loadSandbox();else console.log('Payment sandbox not configured; preview and accounts remain available.');
-const payments=new Payments({file:join(data,'sandbox.sqlite'),...sandbox});
+const payments=new Payments({file:databasePath,environment:settings.environment,paymentsEnabled:settings.enabled,...paymentConfig});
 const renderer=new RenderClient(),works=new Works(payments.db,renderer,{files:new FileStore(join(data,'files'))}),accounts=new Entitlements(payments.db);
 const app=createCommerceApp({payments,works,accounts,publicOrigin:process.env.PUBLIC_ORIGIN||'',previewDirectory:join(data,'previews'),trustProxy:process.env.TRUST_LOOPBACK_PROXY==='1'});
 const port=Number(process.env.PORT||8787);
 if(!Number.isInteger(port)||port<1024||port>65535) throw Error('INVALID_PORT');
 app.listen(port,'127.0.0.1',()=>{
-  console.log(`Sandbox only: http://127.0.0.1:${port}`);
+  console.log(`${settings.environment}, payments ${settings.enabled?'enabled':'disabled'}: http://127.0.0.1:${port}`);
 });
 const timer=setInterval(()=>payments.reconcile().catch(()=>{}),15000);
 timer.unref();

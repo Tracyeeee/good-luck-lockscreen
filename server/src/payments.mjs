@@ -13,9 +13,20 @@ export function cents(value) {
   return Number(whole)*100+Number(fraction.padEnd(2,'0'));
 }
 export class Payments {
-  constructor({file=':memory:', gateway, appId, sellerId}) {
-    this.gateway=gateway; this.appId=appId; this.sellerId=sellerId;
+  constructor({file=':memory:', gateway, appId, sellerId,environment='sandbox',paymentsEnabled=true}) {
+    if(!['sandbox','production'].includes(environment))throw Error('INVALID_PAYMENT_ENVIRONMENT');
+    this.environment=environment;this.prefix=environment==='production'?'PR':'SB';
+    this.gateway=gateway; this.appId=appId; this.sellerId=sellerId;this.paymentsEnabled=paymentsEnabled;
     this.db=new DatabaseSync(file);
+    try{
+      const hasIdentity=this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='payment_environment'").get();
+      const identity=hasIdentity?this.db.prepare('SELECT * FROM payment_environment WHERE id=1').get():null;
+      if(identity&&(identity.environment!==environment||(identity.app_id&&appId&&identity.app_id!==appId)||(identity.seller_id&&sellerId&&identity.seller_id!==sellerId)))throw Error('PAYMENT_ENVIRONMENT_IDENTITY_MISMATCH');
+      if(!identity&&environment==='production'&&this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('works','orders','sessions','accounts')").get())throw Error('PRODUCTION_REQUIRES_CLEAN_DATABASE');
+      this.db.exec('CREATE TABLE IF NOT EXISTS payment_environment(id INTEGER PRIMARY KEY CHECK(id=1),environment TEXT NOT NULL,app_id TEXT,seller_id TEXT)');
+      if(!identity)this.db.prepare('INSERT INTO payment_environment VALUES(1,?,?,?)').run(environment,appId||null,sellerId||null);
+      else this.db.prepare('UPDATE payment_environment SET app_id=COALESCE(app_id,?),seller_id=COALESCE(seller_id,?) WHERE id=1').run(appId||null,sellerId||null);
+    }catch(error){this.db.close();throw error;}
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, owner TEXT NOT NULL, amount INTEGER NOT NULL,
@@ -51,6 +62,7 @@ export class Payments {
     FROM orders o LEFT JOIN refunds r ON r.order_id=o.id WHERE owner=? ORDER BY o.created DESC LIMIT 30`).all(owner)}
   balance(owner) {return this.db.prepare('SELECT COALESCE(SUM(amount),0) AS value FROM credits WHERE owner=?').get(owner).value}
   order(id,owner) {
+    if(typeof id!=='string'||!id.startsWith(this.prefix))throw Error('ORDER_NOT_FOUND');
     const order=this.db.prepare('SELECT * FROM orders WHERE id=? AND owner=?').get(id,owner);
     if(!order) throw Error('ORDER_NOT_FOUND');
     return order;
@@ -63,24 +75,26 @@ export class Payments {
   page(owner,cursor){const [time,id]=readCursor(cursor);const rows=this.db.prepare("SELECT id,created FROM orders WHERE owner=? AND work_id IS NOT NULL AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT 21").all(owner,time,time,id);const page=cursorPage(rows);return {...page,items:page.items.map(o=>this.view(o.id,owner))};}
   pendingForWork(owner,id){return this.db.prepare("SELECT o.id FROM orders o JOIN works w ON w.id=o.work_id JOIN works current ON current.id=? WHERE o.owner=? AND o.status='PENDING' AND w.composition_key=current.composition_key ORDER BY o.created DESC LIMIT 1").get(id,owner);}
   create(owner, productId) {
+    if(this.environment==='production')throw Error('LEGACY_PRODUCT_NOT_ALLOWED');
     if(!this.gateway) throw Error('SANDBOX_NOT_CONFIGURED');
     if(productId!==product.id) throw Error('INVALID_PRODUCT');
-    const id='SB'+randomBytes(16).toString('hex');
+    const id=this.prefix+randomBytes(16).toString('hex');
     this.db.prepare('INSERT INTO orders(id,owner,amount,credits,status,trade_no,created) VALUES(?,?,?,?,?,?,?)').run(id,owner,product.cents,product.credits,'PENDING',null,Date.now());
     return this.order(id,owner);
   }
   createWorkOrder(owner,work){
-    if(!this.gateway)throw Error('SANDBOX_NOT_CONFIGURED');
+    if(!this.paymentsEnabled||!this.gateway)throw Error(this.environment==='production'?'PAYMENTS_NOT_ENABLED':'SANDBOX_NOT_CONFIGURED');
     const item=catalog[work.kind];if(!item||work.owner!==owner||work.status!=='READY')throw Error('INVALID_WORK');
     const purchased=this.db.prepare('SELECT order_id FROM purchased_works WHERE owner=? AND work_id=?').get(owner,work.id);
     if(purchased){const o=this.order(purchased.order_id,owner);if(o.status==='PAID')return o;}
     const pending=this.pendingForWork(owner,work.id);
     if(pending)return this.order(pending.id,owner);
-    const id='SB'+randomBytes(16).toString('hex');
+    const id=this.prefix+randomBytes(16).toString('hex');
     this.db.prepare("INSERT INTO orders(id,owner,amount,credits,status,created,product_id,work_id) VALUES(?,?,?,0,'PENDING',?,?,?)").run(id,owner,item.cents,Date.now(),item.id,work.id);
     return this.order(id,owner);
   }
   checkout(id,owner,origin,notifyOrigin) {
+    if(!this.paymentsEnabled||!this.gateway)throw Error(this.environment==='production'?'PAYMENTS_NOT_ENABLED':'SANDBOX_NOT_CONFIGURED');
     const order=this.order(id,owner);
     if(order.status!=='PENDING') throw Error('ORDER_NOT_PENDING');
     if(Date.now()-order.created>=15*60000)throw Error('ORDER_EXPIRED');
@@ -92,6 +106,7 @@ export class Payments {
     });
   }
   apply(data, requireSeller=true) {
+    if(typeof data.out_trade_no!=='string'||!data.out_trade_no.startsWith(this.prefix))throw Error('ORDER_NOT_FOUND');
     const order=this.db.prepare('SELECT * FROM orders WHERE id=?').get(data.out_trade_no);
     if(!order) throw Error('ORDER_NOT_FOUND');
     if((requireSeller||data.seller_id!=null)&&data.seller_id!==this.sellerId) throw Error('TRADE_MISMATCH');

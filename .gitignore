@@ -5,3 +5,6 @@
 **/*.pem
 **/*.key
 .alipay-sandbox.json
+**/.alipay-production*
+**/*private-key*
+**/production.env

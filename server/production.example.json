@@ -1,0 +1,9 @@
+{
+  "environment": "production",
+  "appId": "",
+  "sellerId": "",
+  "keyType": "PKCS1",
+  "signType": "RSA2",
+  "privateKeyFile": "/etc/wishly/keys/application-private-pkcs1.key",
+  "alipayPublicKeyFile": "/etc/wishly/keys/alipay-public.key"
+}

@@ -11,6 +11,8 @@ async function body(req,max=65536){let length=0;const chunks=[];for await(const 
 function parseForm(text){const out=Object.create(null);for(const [k,v]of new URLSearchParams(text)){if(Object.hasOwn(out,k))throw Error('DUPLICATE_PARAMETER');out[k]=v;}return out;}
 export function createCommerceApp({payments,works,accounts,publicOrigin='',previewDirectory,trustProxy=false}){
   if(publicOrigin){const u=new URL(publicOrigin);if(u.protocol!=='https:'||u.origin!==publicOrigin)throw Error('INVALID_PUBLIC_ORIGIN');}
+  const production=payments.environment==='production';if(production&&!publicOrigin)throw Error('PRODUCTION_ORIGIN_REQUIRED');
+  const sessionName=production?'wishly_prod_session':'wishly_session',guestName=production?'wishly_prod_guest':'wishly_guest',secure=production||!!publicOrigin?'; Secure':'';
   const assetCache=new PreviewCache({directory:previewDirectory}),limits=new Map(),refreshes=new Map(),recovery=new GuestRecovery(payments.db);
   const orderView=(id,owner)=>{const o=payments.view(id,owner),w=o.workId?works.get(o.workId,owner):null;return {...o,requiresReview:o.status==='PENDING'&&!!w&&(o.amount!==w.amount||o.productId!==w.productId)};};
   const workView=w=>({...w,pendingOrderId:w.purchased?null:payments.pendingForWork(w.owner,w.id)?.id||null});
@@ -29,9 +31,10 @@ export function createCommerceApp({payments,works,accounts,publicOrigin='',previ
       }
       if(!['GET','POST'].includes(req.method))return send(405,{error:'METHOD_NOT_ALLOWED'});
       if(req.method==='POST'&&req.headers.origin!==origin)return send(403,{error:'ORIGIN_DENIED'});
-      const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('wishly_session='))?.slice(15);
+      const readCookie=name=>(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
+      const token=readCookie(sessionName);
       const accountId=accounts.authenticate(token);
-      const guestToken=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('wishly_guest='))?.slice(13);
+      const guestToken=readCookie(guestName);
       let guest=null;
       if(!accountId&&guestToken&&/^[a-f0-9]{64}$/.test(guestToken)){
         const found=payments.session(guestToken,365*86400000);
@@ -40,15 +43,15 @@ export function createCommerceApp({payments,works,accounts,publicOrigin='',previ
       }
       if(!accountId&&!guest&&((path==='/api/me'&&req.method==='GET')||(path==='/api/works'&&req.method==='POST'))){
         limit('guest:'+ip,120);
-        guest=payments.session(undefined,365*86400000);res.setHeader('Set-Cookie',`wishly_guest=${guest.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${publicOrigin?'; Secure':''}`);
+        guest=payments.session(undefined,365*86400000);res.setHeader('Set-Cookie',`${guestName}=${guest.token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure}`);
       }
       const owner=accountId||guest?.owner;
       const json=async()=>{if(!(req.headers['content-type']||'').startsWith('application/json'))throw Error('INVALID_CONTENT_TYPE');return JSON.parse(await body(req,path==='/api/works'?32*1024*1024:16384));};
       if(path==='/api/guest/restore'&&req.method==='POST'){
         if(accountId)throw Error('LOGOUT_REQUIRED');limit('recovery:'+ip,8);
-        const token=recovery.restore((await json()).code);res.setHeader('Set-Cookie',`wishly_guest=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${publicOrigin?'; Secure':''}`);return send(200,{ok:true});
+        const token=recovery.restore((await json()).code);res.setHeader('Set-Cookie',`${guestName}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${secure}`);return send(200,{ok:true});
       }
-      if(path==='/api/me'&&req.method==='GET')return send(200,{sandbox:true,configured:!!payments.gateway,authenticated:!!accountId,guest:!accountId,recoveryExists:!accountId&&recovery.exists(owner),catalog:Object.values(catalog),...(url.searchParams.get('summary')==='1'?{}:{orders:payments.list(owner),works:works.list(owner)})});
+      if(path==='/api/me'&&req.method==='GET')return send(200,{sandbox:!production,environment:payments.environment,configured:!!payments.gateway&&payments.paymentsEnabled,authenticated:!!accountId,guest:!accountId,recoveryExists:!accountId&&recovery.exists(owner),catalog:Object.values(catalog),...(url.searchParams.get('summary')==='1'?{}:{orders:payments.list(owner),works:works.list(owner)})});
       if(['/api/auth/register','/api/auth/login'].includes(path)&&req.method==='POST'){
         limit('auth:'+ip,30);
         const data=await json();if(path.endsWith('register')){limit('register:'+ip,5);accounts.register(data.username,data.password);}
@@ -62,10 +65,10 @@ export function createCommerceApp({payments,works,accounts,publicOrigin='',previ
             payments.db.exec('COMMIT');
           }catch(error){payments.db.exec('ROLLBACK');accounts.logout(session);throw error;}
         }
-        res.setHeader('Set-Cookie',[`wishly_session=${session}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${publicOrigin?'; Secure':''}`,'wishly_guest=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0']);return send(200,{ok:true});
+        res.setHeader('Set-Cookie',[`${sessionName}=${session}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${secure}`,`${guestName}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`]);return send(200,{ok:true});
       }
       if(path==='/api/auth/logout'&&req.method==='POST'){
-        if(token)accounts.logout(token);res.setHeader('Set-Cookie','wishly_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');return send(200,{ok:true});
+        if(token)accounts.logout(token);res.setHeader('Set-Cookie',`${sessionName}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);return send(200,{ok:true});
       }
       if(path.startsWith('/api/')){
         if(!owner)return send(401,{error:'AUTH_REQUIRED'});
@@ -82,7 +85,7 @@ export function createCommerceApp({payments,works,accounts,publicOrigin='',previ
         m=path.match(/^\/api\/downloads\/([a-f0-9]{64})$/);
         if(m&&req.method==='GET'){const bytes=works.download(m[1],owner);res.setHeader('Content-Disposition','attachment; filename="Wishly.png"');return send(200,bytes,'image/png');}
         if(path==='/api/orders'&&req.method==='POST'){const data=await json();const o=payments.createWorkOrder(owner,works.get(data.workId,owner));return send(201,orderView(o.id,owner));}
-        m=path.match(/^\/api\/orders\/(SB[a-f0-9]{32})(?:\/(checkout|refresh|close|refund|refund-query))?$/);
+        m=path.match(/^\/api\/orders\/((?:SB|PR)[a-f0-9]{32})(?:\/(checkout|refresh|close|refund|refund-query))?$/);
         if(m){
           const o=payments.order(m[1],owner);
           if(!m[2]&&req.method==='GET')return send(200,orderView(o.id,owner));
@@ -123,6 +126,7 @@ export function createCommerceApp({payments,works,accounts,publicOrigin='',previ
       return send(404,{error:'NOT_FOUND'});
     }catch(error){
       const name=String(error.message||'');
+      if(name==='PAYMENTS_NOT_ENABLED')return send(503,{error:name});
       if(name==='REFUND_PENDING')return send(409,{error:name});
       if(['INVALID_CURSOR','INVALID_PREVIEW_SIZE'].includes(name))return send(400,{error:name});
       if(['STORAGE_BUSY','RENDER_TIMEOUT','RENDERER_BUSY'].includes(name))return send(503,{error:name});

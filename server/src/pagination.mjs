@@ -4,5 +4,5 @@ export function cursorPage(rows,limit=20){
 }
 export function readCursor(cursor){
   if(!cursor)return [Number.MAX_SAFE_INTEGER,'\uffff'];
-  try{if(cursor.length>200||!/^[A-Za-z0-9_-]+$/.test(cursor))throw Error();const v=JSON.parse(Buffer.from(cursor,'base64url').toString());if(!Array.isArray(v)||v.length!==2||!Number.isSafeInteger(v[0])||typeof v[1]!=='string'||!/^(?:SB)?[a-f0-9]{32,64}$/.test(v[1]))throw Error();return v;}catch{throw Error('INVALID_CURSOR');}
+  try{if(cursor.length>200||!/^[A-Za-z0-9_-]+$/.test(cursor))throw Error();const v=JSON.parse(Buffer.from(cursor,'base64url').toString());if(!Array.isArray(v)||v.length!==2||!Number.isSafeInteger(v[0])||typeof v[1]!=='string'||!/^(?:SB|PR)?[a-f0-9]{32,64}$/.test(v[1]))throw Error();return v;}catch{throw Error('INVALID_CURSOR');}
 }
