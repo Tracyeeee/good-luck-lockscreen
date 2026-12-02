@@ -82,7 +82,7 @@ globalThis.WishlyCommerce=(()=>{
   el('purchase-download').onclick=()=>run(async()=>{
     status('正在准备无水印文件…');const ticket=await api('/api/works/'+work.id+'/ticket','POST');const response=await fetch(ticket.url,{credentials:'same-origin'});
     if(!response.ok){let message='下载未完成，请重试，不会再次收费。';try{const r=await response.json();message=errors[r.error]||message;}catch{}throw Error(message);}
-    const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='念念-Wishly.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('下载已发起。如未保存成功，可再次下载，不重复收费。');
+    const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='念念-Wishly.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('');
   });
   el('purchase-save-recovery').onclick=()=>run(async()=>{
     const r=await api('/api/guest/recovery','POST');recoveryExists=true;
