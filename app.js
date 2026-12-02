@@ -126,6 +126,7 @@ function readUpload(url) {
 let uploadedPortrait = null;
 let portraitRequest = 0;
 let portraitOrder = [];
+const maxPortraits = 6; // Matches the work-save and server-render limits.
 const portraitChoices = get("portrait-choices");
 const clearPortraits = document.createElement("button");
 clearPortraits.id = "portrait-clear";
@@ -300,8 +301,9 @@ function readPortrait() {
 function showPortraitSelection() {
   const selected = readPortrait();
   get("portrait-adjust").hidden = !selected.length;
-  get("portrait-summary").textContent = selected.length ? "已选 "+selected.length+" 人 · 按选择顺序同框" : "多选人物 · 自动抠图同框";
+  get("portrait-summary").textContent = selected.length ? "已选 "+selected.length+" / "+maxPortraits+" 人 · 按选择顺序同框" : "最多 "+maxPortraits+" 人 · 自动抠图同框";
   for (const checkbox of portraitChoices.querySelectorAll("input")) {
+    checkbox.disabled = (checkbox.value === "upload" && !uploadedPortrait) || (!checkbox.checked && selected.length >= maxPortraits);
     const badge=checkbox.parentElement.querySelector(".portrait-order");
     badge.hidden=!checkbox.checked;
     badge.textContent=String(portraitOrder.indexOf(checkbox.value)+1);
@@ -319,15 +321,24 @@ function showPortraitSelection() {
   }
 }
 
-function updatePortrait() {
+function portraitHint() {
+  return portraitOrder.length >= maxPortraits
+    ? "已选满 "+maxPortraits+" 个人物（含上传头像），请先取消一位再选择。"
+    : "最多同时选择 "+maxPortraits+" 个人物（含上传头像），按选择顺序排列。";
+}
+
+function updatePortrait({notice=""} = {}) {
   showPortraitSelection();
   state.input = {...state.input,portrait:readPortrait()};
   get("preview-status").textContent = "预览";
-  get("portrait-status").textContent = portraitOrder.length ? "正在抠图并合成人物，首次加载需要片刻…" : "可多选人物，按选择顺序排列。";
+  get("portrait-status").textContent = notice || (portraitOrder.length ? "正在抠图并合成人物，首次加载需要片刻…" : portraitHint());
   clearSuggestion();
-  render().then(() => {
-    get("portrait-status").textContent = "可多选人物，按选择顺序排列。";
+  const pending = render(),version = state.renderId;
+  pending.then(() => {
+    if (version !== state.renderId) return;
+    get("portrait-status").textContent = notice || portraitHint();
   }).catch(error => {
+    if (version !== state.renderId) return;
     get("portrait-status").textContent=exportError(error);
     showRenderError(error);
   });
@@ -340,8 +351,16 @@ function resetPortrait() {
 
 portraitChoices.addEventListener("change", event => {
   const checkbox=event.target;
-  if (checkbox.checked) portraitOrder.push(checkbox.value);
-  else portraitOrder=portraitOrder.filter(id => id!==checkbox.value);
+  if (checkbox.checked && !portraitOrder.includes(checkbox.value)) {
+    if (portraitOrder.length >= maxPortraits) {
+      checkbox.checked=false;
+      showPortraitSelection();
+      get("portrait-status").textContent=portraitHint();
+      return;
+    }
+    portraitOrder.push(checkbox.value);
+  }
+  else if (!checkbox.checked) portraitOrder=portraitOrder.filter(id => id!==checkbox.value);
   updatePortrait();
 });
 clearPortraits.addEventListener("click", () => {
@@ -384,8 +403,9 @@ get("portrait-file").addEventListener("change", async () => {
     uploadedPortrait = {id:"upload",name:"我的头像",image,url,ready:true};
     const checkbox = portraitChoices.querySelector('[value="upload"]');
     checkbox.disabled = false;
-    checkbox.checked = true;
-    if (!portraitOrder.includes("upload")) portraitOrder.push("upload");
+    const canSelect = portraitOrder.includes("upload") || portraitOrder.length < maxPortraits;
+    checkbox.checked = canSelect;
+    if (canSelect && !portraitOrder.includes("upload")) portraitOrder.push("upload");
     let thumb=checkbox.parentElement.querySelector("canvas");
     if(!thumb) {
       thumb=document.createElement("canvas");
@@ -394,7 +414,7 @@ get("portrait-file").addEventListener("change", async () => {
     }
     portraits.thumbnail(thumb,image);
     get("remove-portrait").hidden = false;
-    updatePortrait();
+    updatePortrait({notice:canSelect ? "" : "头像已准备好。当前已选满 "+maxPortraits+" 人，请先取消一位，再选择“我的头像”。"});
   } catch (error) {
     URL.revokeObjectURL(url);
     if (request === portraitRequest) status.textContent = exportError(error);
