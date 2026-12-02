@@ -10,13 +10,14 @@
 <script src="vendor/lunar.js" defer></script>
 <script src="bazi.js?v=3" defer></script>
 <script src="wallpaper.js?v=5" defer></script>
+<script src="composition.js?v=1" defer></script>
 <script src="person-cutout.js?v=10" defer></script>
 <script src="portraits.js?v=13" defer></script>
 <link rel="stylesheet" href="commerce.css?v=2">
 <script src="renderer.js?v=1" defer></script>
 <script src="watermark.js?v=1" defer></script>
-<script src="commerce.js?v=2" defer></script>
-<script src="app.js?v=17" defer></script>
+<script src="commerce.js?v=3" defer></script>
+<script src="app.js?v=18" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -120,7 +121,7 @@
               </select></div>
               <div class="field" id="custom-zone-field" hidden><label for="custom-zone">时区名称</label><input id="custom-zone" placeholder="例如 Pacific/Auckland" maxlength="64"></div>
             </div>
-            <p class="field-note">生日可提供日干五行灵感。添加出生时间和时区可查看四柱配图建议。资料在浏览器内处理。</p>
+            <p class="field-note">生日可提供日干五行灵感。添加出生时间和时区可查看四柱配图建议。资料在浏览器内处理。</p><p id="personal-applied" class="field-note" role="status" hidden></p>
             <button id="suggest" class="button quiet" type="button">查看配图建议</button>
             <p id="personal-error" class="error" role="alert" hidden></p>
             <section id="suggestion" class="suggestion" aria-labelledby="suggestion-title" hidden>
@@ -165,7 +166,7 @@
         <div class="result-actions">
           <div class="switcher" role="group" aria-label="壁纸文字"><button id="with-text" type="button" aria-pressed="false">有字</button><button id="without-text" type="button" aria-pressed="true">无字</button></div>
           <button id="variation" class="button quiet" type="button" aria-describedby="variation-count">换一张图</button><span id="variation-count" class="variation-count"></span>
-          <button id="download" class="button secondary" type="button" disabled>¥0.99 下载无水印版 <span aria-hidden="true">↓</span></button>
+          <button id="download" class="button secondary" type="button" disabled>准备壁纸…</button>
         </div>
         <p id="download-status" class="download-status" role="status"></p>
       </section>
@@ -203,15 +204,17 @@
   <div class="eyebrow">YOUR WISHES, IN VIEW</div><h2 id="purchase-title">带走这张心愿</h2>
   <div class="purchase-summary"><img id="purchase-image" alt="当前作品带水印预览"><div><h3 id="purchase-name"></h3><p id="purchase-type"></p><strong id="purchase-price"></strong></div></div>
   <p class="field-note">购买当前作品版本的高清无水印下载；已购同版本可再次下载。下载失败可重试，不重复收费。</p>
-  <p class="field-note">无需登录即可购买。访客订单依赖本浏览器记录；清除数据或换设备可能无法找回，可选登录保存。</p>
+  <p class="field-note">无需登录即可购买。保存访客找回码，换设备也可恢复购买记录；也可选择登录保存。</p>
   <p id="purchase-mode" class="commerce-notice">正在检查支付环境…</p>
-  <details id="purchase-auth" hidden><summary>可选：登录保存购买记录</summary><p>无需登录即可直接购买。本浏览器可查看订单；清除浏览器数据或换设备可能无法找回。登录后会合并本浏览器的购买记录。</p><form id="account-form"><label for="account-name">账号（4–32 位字母、数字或下划线）</label><input id="account-name" autocomplete="username" minlength="4" maxlength="32" required pattern="[A-Za-z0-9_]{4,32}"><label for="account-password">密码（12–128 位）</label><input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required><div class="account-actions"><button class="button primary" type="submit" name="action" value="login">登录并保存</button><button class="button secondary" type="submit" name="action" value="register">注册并保存</button></div><p class="field-note">请妥善保存账号密码。当前沙箱版本尚未提供密码找回。</p></form></details>
+  <details id="purchase-auth" hidden><summary>可选：登录保存购买记录</summary><p>登录后合并当前访客记录，原访客找回码将失效。请保存账号密码；当前尚无密码找回。不登录也可购买并保存访客找回码。</p><form id="account-form"><label for="account-name">账号（4–32 位字母、数字或下划线）</label><input id="account-name" autocomplete="username" minlength="4" maxlength="32" required pattern="[A-Za-z0-9_]{4,32}"><label for="account-password">密码（12–128 位）</label><input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required><div class="account-actions"><button class="button primary" type="submit" name="action" value="login">登录并保存</button><button class="button secondary" type="submit" name="action" value="register">注册并保存</button></div></form></details>
   <p id="purchase-status" class="commerce-status" role="status" aria-live="polite"></p>
-  <div id="purchase-actions" class="account-actions"><button id="purchase-pay" class="button primary" type="button" disabled>支付宝付款</button><button id="purchase-refresh" class="button secondary" type="button" hidden>查询支付结果</button><button id="purchase-download" class="button primary" type="button" hidden>下载无水印版</button></div>
+  <div id="purchase-actions" class="account-actions"><button id="purchase-pay" class="button primary" type="button" disabled>支付宝付款</button><button id="purchase-refresh" class="button secondary" type="button" hidden>查询支付结果</button><button id="purchase-download" class="button primary" type="button" hidden>下载无水印版</button><button id="purchase-prepare" class="button secondary" type="button" hidden>重试准备作品</button><button id="purchase-reorder" class="button secondary" type="button" hidden>用这张重新下单</button><button id="purchase-save-recovery" class="button quiet" type="button" hidden>保存访客找回码</button></div>
+  <button id="purchase-close-order" class="button quiet" type="button" hidden>查询并关闭旧未付订单</button>
+  <label id="purchase-recovery-result" hidden>请复制并妥善保存找回码<input id="purchase-recovery-code" readonly autocomplete="off" aria-label="访客找回码"></label>
 </dialog>
 <dialog id="my-dialog" class="my-drawer" aria-labelledby="my-title"><button id="my-close" class="button quiet modal-close" type="button" aria-label="关闭我的">×</button><div class="eyebrow">YOUR COLLECTION</div><h2 id="my-title">我的作品与订单</h2><p id="my-status" role="status"></p><div class="account-actions"><button id="my-login" class="button primary" type="button">登录／注册</button><button id="my-logout" class="button quiet" type="button" hidden>退出登录</button></div>
 <details id="guest-recovery"><summary>免登录找回购买记录</summary><p>保存本浏览器的找回码，换设备也可恢复访客订单。找回码可读取你的购买记录，请妥善保管。重新生成会使旧码失效。</p><button id="recovery-create" class="button secondary" type="button">生成找回码</button><label id="recovery-result" hidden>请复制保存<input id="recovery-code" type="text" readonly autocomplete="off" aria-label="新找回码"></label><form id="recovery-form"><label for="recovery-input">已有找回码</label><input id="recovery-input" type="text" required pattern="[a-f0-9]{48}" autocomplete="off" spellcheck="false" placeholder="粘贴保存的找回码"><button class="button quiet" type="submit">恢复购买记录</button></form><p id="recovery-status" role="status"></p></details>
-<h3>已购作品</h3><div id="my-works" class="my-list"></div><h3>订单记录</h3><div id="my-orders" class="my-list"></div></dialog>
+<h3>已购作品</h3><div id="my-works" class="my-list"></div><button id="my-works-more" class="button quiet" type="button" hidden>加载更多作品</button><h3>订单记录</h3><div id="my-orders" class="my-list"></div><button id="my-orders-more" class="button quiet" type="button" hidden>加载更多订单</button></dialog>
 <footer class="site-footer"><div class="shell"><a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">✦</span>念念 Wishly</a><span>让心中所愿，每天可见。</span></div></footer>
 </body>
 </html>

@@ -12,15 +12,20 @@ Windows 自动查找常见 Edge／Chrome 安装路径；Linux 可安装 Chromium
 
 支付宝配置默认从 server/.alipay-sandbox.json 读取，可用 ALIPAY_SANDBOX_CONFIG 指向发布目录外的私有文件，仅使用官方沙箱网关。缺少文件时可预览和注册，不能下单；存在但格式错误则启动失败，避免静默变为不可支付。PORT 默认 8787；PUBLIC_ORIGIN 可设置已有 HTTPS 反代的完整 origin，不带路径或末尾斜杠。
 
-WISHLY_DATA_DIR 可指定发布目录外的持久化数据目录，默认 server/data。更换浏览器、字体或底层图形环境时，必须同步修改 RENDER_ENV_VERSION；脚本、锁文件、底图和预制人物内容也会自动参与作品版本。历史成品优先直接交付，无法按原版本重建时保留权益并返回下载准备中，禁止交付不同图片。
+WISHLY_DATA_DIR 可指定发布目录外的持久化数据目录，默认 server/data。作品的 composition_key 只包含实际画面配置，不包含内部渲染版本；系统、字体和依赖升级不会要求同配置的原已购作品重新付款。内部 render_version 仍记录脚本、锁文件、底图、人物、平台和 RENDER_ENV_VERSION，用于原文件缺失时校验能否重建相同成品。历史成品优先直接交付，不能重建时保留权益，不用另一张图替换。
+
+WISHLY_ASSET_DIR 可指定发布目录外的原始图库，默认 art/；ECS 部署使用 /var/lib/wishly/assets。所有素材 HTTP 请求仍只返回缩小水印图，没有原始文件下载路由。此前公开仓库与静态站点的副本不会因设置私有路径自动消失，须另行处理。
 
 ## 核心接口
 
 - GET /api/me：环境、商品、本人作品与订单。
+- GET /api/me?summary=1：只返回环境、商品、会话和找回码是否存在，不加载作品列表。
+- GET /api/my/works、/api/my/orders：游标分页，每页二十条。
 - POST /api/auth/register、/login、/logout：账号与 HttpOnly 会话；有注册登录限流，尚无密码找回。
 - POST /api/works：保存不可变作品版本，合成并存储私有成品；上传素材为私有文件引用，拒绝客户端直接提交内部文件哈希。
 - POST /api/guest/recovery、/restore：创建／轮换访客找回码及恢复会话；恢复接口有 IP 限流。
-- GET /api/works/:id/preview：本人带水印预览。
+- GET /api/works/:id/state：本人作品与已购状态。
+- GET /api/works/:id/preview?size=thumb|preview：本人带水印 WebP，宽度最多 240／540；不带 size 的 PNG 路由保留兼容。私人派生图同样受鉴权和 no-store 约束。
 - POST /api/orders：通过 workId 创建固定价格订单，复用待付订单及已购授权。
 - POST /api/orders/:id/checkout：支付宝页面付款 HTML。
 - GET /api/orders/:id、POST /api/orders/:id/refresh：本人订单与验签查单。
@@ -30,6 +35,10 @@ WISHLY_DATA_DIR 可指定发布目录外的持久化数据目录，默认 server
 - GET /api/downloads/:token：再次校验购买与退款状态，交付无水印 PNG。
 
 商品为 wallpaper_download（10 分）和 personalized_download（99 分）。普通商品仅生成图库规范版本，不接受客户端配图覆盖。历史三次测试包、扣次和预留代码未接入新网页；旧订单保留用于迁移和回归测试。
+
+制作台没有实际定制、画面等同图库规范成品时，服务端按 10 分归类；文字、人物、上传或光色等有效画面变化按 99 分。composition.js 在浏览器和后端共享有效配置规则，最终金额由后端确定。打开购买弹窗即准备服务端版本和水印预览，预览加载成功后才开放付款；已购则直接提供下载。旧高价待付订单保留原金额并阻止直接继续支付，必须先验签查单，确认关闭后才能按当前价格重新下单。
+
+订单详情直接返回商品、标题、原金额、退款及下载状态，不依赖最近三十笔列表猜测。退款中与未付款分开提示。找回码保存接口默认不会轮换已有码；只有明确提交 rotate=true 才生成新码并使旧码失效。绑定账号前说明旧访客找回码失效和账号暂不支持密码找回。
 
 ## 部署边界
 

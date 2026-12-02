@@ -16,6 +16,9 @@ get("phone-date").textContent = new Intl.DateTimeFormat("zh-CN", {
 }).format(new Date());
 get("birth").max = date;
 const state = {input:null, recipe:null, withText:false, variation:0, url:null, renderId:0};
+let appliedPersonal = null;
+function personalKey(){return JSON.stringify(['zodiac','birth','birth-time','birth-zone','custom-zone'].map(id=>get(id).value));}
+function showAppliedPersonal(){const node=get('personal-applied');node.hidden=!appliedPersonal;node.textContent=appliedPersonal?'已采用个人配图：'+[appliedPersonal.value.zodiac,appliedPersonal.value.element&&appliedPersonal.value.element+'元素'].filter(Boolean).join(' · '):'';}
 const images = new Map();
 let suggestion = null;
 let suggestionVersion = 0;
@@ -26,7 +29,6 @@ let uploaded = null;
 let uploadRequest = 0;
 const themes = Object.entries(wallpaper.themes);
 const artUrl = (id,size='preview') => globalThis.WALLPAPER_ART?.[id] ?? "art/" + id + ".jpg?size="+size+"&v=2";
-const siteUrl = "https://tracyeeee.github.io/good-luck-lockscreen/";
 const exportError = error => error.name === "SecurityError"
   ? "浏览器限制了此页面导出。请在浏览器中打开念念 Wishly 网站后重试。"
   : error.message;
@@ -95,6 +97,9 @@ for (const [name] of wallpaper.zodiac) get("zodiac").add(new Option(name, name))
 
 form.addEventListener("input", event => {
   if (!event.target.closest("#suggestion")) clearSuggestion();
+  if (appliedPersonal && ['zodiac','birth','birth-time','birth-zone','custom-zone'].includes(event.target.id)) {
+    appliedPersonal=null;showAppliedPersonal();state.input={...state.input,personal:null};render().catch(showRenderError);
+  }
 });
 form.addEventListener("change", event => {
   if (event.target.name === "theme") {
@@ -642,6 +647,7 @@ function loadImage(id, path = artUrl(id)) {
   image.crossOrigin = "anonymous";
   const source = new URL(path,document.baseURI);
   const localFile = source.protocol === "file:";
+  if(localFile)return Promise.reject(new Error('请通过本站服务打开网页。'));
   const promise = new Promise((resolve,reject) => {
     image.onload = () => resolve(image);
     image.onerror = () => {
@@ -651,7 +657,7 @@ function loadImage(id, path = artUrl(id)) {
     };
   });
   images.set(id,promise);
-  image.src = localFile ? new URL(path,siteUrl).href : source.href;
+  image.src = source.href;
   return promise;
 }
 
@@ -678,6 +684,8 @@ async function render({exportImage = true} = {}) {
   paint(canvas,image,recipe,withText);
   WishlyWatermark.draw(canvas);
   state.recipe = recipe;
+  const ordinary=WishlyComposition.ordinary({kind:'personalized_download',artId:recipe.art.id,recipe,withText},wallpaper);
+  download.textContent=ordinary?'¥0.10 下载这张 ↓':'¥0.99 下载无水印版 ↓';
   syncPortraitEditor();
   get("result-tags").textContent = [recipe.name,recipe.art.name,recipe.portrait.map(person => person.name).join("、"),recipe.star?.label,recipe.element?.label,
     state.variation && recipe.upload ? recipe.variation.name : ""].filter(Boolean).join(" · ");
@@ -723,6 +731,7 @@ function readInput() {
   return {
     portrait:readPortrait(), theme:values.get("theme"), style:values.get("style"), wish:values.get("wish"), reference:values.get("reference"),
     upload:values.get("reference") === "upload" && uploaded ? {image:uploaded.image,crop:Number(get("crop").value)/100} : null,
+    personal:appliedPersonal?.key===personalKey()?{...appliedPersonal.value}:null,
   };
 }
 
@@ -735,7 +744,7 @@ async function generate(input, {preview = false} = {}) {
   const previousWithText = state.withText;
   state.input = input;
   state.variation = 0;
-  state.withText = false;
+  state.withText = previousInput?.theme !== input.theme ? false : previousWithText;
   toggleText();
   if (preview) get("preview-status").textContent = "预览";
   else button.disabled = true;
@@ -820,9 +829,10 @@ get("suggest").addEventListener("click", () => {
 get("suggestion-element").addEventListener("change",previewSuggestion);
 get("apply-suggestion").addEventListener("click", () => {
   if (!suggestion) return;
-  generate({...suggestion.input,personal:{...suggestion.personal,element:get("suggestion-element").value}});
+  appliedPersonal={key:personalKey(),value:{...suggestion.personal,element:get("suggestion-element").value}};
+  showAppliedPersonal();generate(readInput());
 });
-get("skip-suggestion").addEventListener("click", () => generate(readInput()));
+get("skip-suggestion").addEventListener("click", () => {appliedPersonal=null;showAppliedPersonal();generate(readInput());});
 form.addEventListener("submit", event => {
   event.preventDefault();
   generate(readInput());

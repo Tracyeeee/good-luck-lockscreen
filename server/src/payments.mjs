@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash } from 'node:crypto';
 import {catalog} from './catalog.mjs';
 import {migrate,addColumn} from './migrations.mjs';
+import {readCursor,cursorPage} from './pagination.mjs';
 
 export const product = Object.freeze({id:'sandbox-3', name:'好运锁屏沙箱测试次数包', cents:1, credits:3});
 export const gatewayUrl = 'https://openapi-sandbox.dl.alipaydev.com/gateway.do';
@@ -54,6 +55,13 @@ export class Payments {
     if(!order) throw Error('ORDER_NOT_FOUND');
     return order;
   }
+  view(id,owner){
+    const o=this.order(id,owner),r=this.db.prepare('SELECT status FROM refunds WHERE order_id=?').get(id);
+    const w=o.work_id?this.db.prepare('SELECT title,kind,status FROM works WHERE id=? AND owner=?').get(o.work_id,owner):null;
+    return {id:o.id,status:o.status,workId:o.work_id,amount:o.amount,productId:o.product_id||w?.kind,productName:catalog[o.product_id||w?.kind]?.name||'历史测试订单',title:w?.title||'我的壁纸',refundStatus:r?.status||null,downloadAllowed:o.status==='PAID'&&(!r||r.status==='FAILED'),workStatus:w?.status,created:o.created};
+  }
+  page(owner,cursor){const [time,id]=readCursor(cursor);const rows=this.db.prepare("SELECT id,created FROM orders WHERE owner=? AND work_id IS NOT NULL AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT 21").all(owner,time,time,id);const page=cursorPage(rows);return {...page,items:page.items.map(o=>this.view(o.id,owner))};}
+  pendingForWork(owner,id){return this.db.prepare("SELECT o.id FROM orders o JOIN works w ON w.id=o.work_id JOIN works current ON current.id=? WHERE o.owner=? AND o.status='PENDING' AND w.composition_key=current.composition_key ORDER BY o.created DESC LIMIT 1").get(id,owner);}
   create(owner, productId) {
     if(!this.gateway) throw Error('SANDBOX_NOT_CONFIGURED');
     if(productId!==product.id) throw Error('INVALID_PRODUCT');
@@ -66,7 +74,7 @@ export class Payments {
     const item=catalog[work.kind];if(!item||work.owner!==owner||work.status!=='READY')throw Error('INVALID_WORK');
     const purchased=this.db.prepare('SELECT order_id FROM purchased_works WHERE owner=? AND work_id=?').get(owner,work.id);
     if(purchased){const o=this.order(purchased.order_id,owner);if(o.status==='PAID')return o;}
-    const pending=this.db.prepare("SELECT id FROM orders WHERE owner=? AND work_id=? AND status='PENDING' ORDER BY created DESC LIMIT 1").get(owner,work.id);
+    const pending=this.pendingForWork(owner,work.id);
     if(pending)return this.order(pending.id,owner);
     const id='SB'+randomBytes(16).toString('hex');
     this.db.prepare("INSERT INTO orders(id,owner,amount,credits,status,created,product_id,work_id) VALUES(?,?,?,0,'PENDING',?,?,?)").run(id,owner,item.cents,Date.now(),item.id,work.id);
@@ -154,6 +162,7 @@ export class Payments {
   }
   async closeOrder(id,owner) {
     const order=await this.refresh(id,owner);
+    if(order.status==='CLOSED')return order;
     if(order.status!=='PENDING') throw Error('ORDER_NOT_PENDING');
     const r=await this.execute('alipay.trade.close',{out_trade_no:id});
     if(r.out_trade_no!==id) throw Error('TRADE_MISMATCH');

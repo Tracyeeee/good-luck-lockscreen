@@ -1,5 +1,5 @@
 import {DatabaseSync,backup} from 'node:sqlite';
-import {mkdirSync,writeFileSync,copyFileSync,unlinkSync,chmodSync,readFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,copyFileSync,unlinkSync,chmodSync,readFileSync,readdirSync,existsSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {hash} from './file-store.mjs';
@@ -23,12 +23,19 @@ export async function backupData(source,destination){
         const job=JSON.parse(row.manifest);for(const a of [job.recipe?.upload,...(job.recipe?.portrait||[])].filter(Boolean))if(a.assetKey)keys.add(a.assetKey);
       }
     }
+    if(snapshot.prepare("SELECT 1 FROM sqlite_master WHERE name='work_previews'").get())for(const p of snapshot.prepare('SELECT file_key FROM work_previews').all())keys.add(p.file_key);
     for(const key of keys){
       if(!/^[a-f0-9]{64}$/.test(key))throw Error('INVALID_FILE');
       const target=join(destination,'files',key);copyFileSync(join(source,'files',key),target);chmodSync(target,0o600);
       if(hash(readFileSync(target))!==key)throw Error('BACKUP_FILE_CORRUPT');
     }
-    writeFileSync(join(destination,'COMPLETE.json'),JSON.stringify({created:new Date().toISOString(),files:keys.size}),{mode:0o600});
+    const assets=[];
+    function copyAssets(relative=''){
+      const folder=join(source,'assets',relative),target=join(destination,'assets',relative);mkdirSync(target,{recursive:true,mode:0o700});
+      for(const entry of readdirSync(folder,{withFileTypes:true})){const name=join(relative,entry.name);if(entry.isSymbolicLink())throw Error('BACKUP_ASSET_SYMLINK');if(entry.isDirectory())copyAssets(name);else if(entry.isFile()){const bytes=readFileSync(join(source,'assets',name)),out=join(destination,'assets',name);writeFileSync(out,bytes,{mode:0o600});const digest=hash(bytes);if(hash(readFileSync(out))!==digest)throw Error('BACKUP_ASSET_CORRUPT');assets.push({path:name,sha256:digest});}}
+    }
+    if(existsSync(join(source,'assets')))copyAssets();
+    writeFileSync(join(destination,'COMPLETE.json'),JSON.stringify({created:new Date().toISOString(),files:keys.size,assets}),{mode:0o600});
     return {files:keys.size};
   }finally{snapshot?.close();live?.close();unlinkSync(lock);}
 }

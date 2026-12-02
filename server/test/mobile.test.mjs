@@ -8,7 +8,8 @@ import {createCommerceApp} from '../src/commerce-server.mjs';
 import sharp from 'sharp';
 
 test('mobile page keeps creation, gallery purchase and guest recovery within existing dialogs',async()=>{
-  const p=new Payments({gateway:{}}),works=new Works(p.db,{render:async()=>({final:Buffer.from('original'),preview:Buffer.from('preview')})});
+  const image=await sharp({create:{width:540,height:1200,channels:3,background:'#665577'}}).png().toBuffer();
+  const p=new Payments({gateway:{}}),works=new Works(p.db,{render:async()=>({final:image,preview:image})});
   const server=createCommerceApp({payments:p,works,accounts:new Entitlements(p.db)}),renderer=new Renderer();
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
   try{
@@ -18,8 +19,25 @@ test('mobile page keeps creation, gallery purchase and guest recovery within exi
     await page.goto(origin,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!document.getElementById('download').disabled);
     await page.locator('#generate').click();await page.waitForFunction(()=>!document.getElementById('download').disabled);
-    await page.locator('#download').click();await page.locator('#purchase-pay:enabled').waitFor();
-    assert.match(await page.locator('#purchase-price').innerText(),/0.99/);await page.locator('#purchase-close').click();
+    await page.route('**/api/works/*/preview?size=preview',route=>route.fulfill({status:503,body:'temporary failure'}),{times:1});
+    await page.locator('#download').click();await page.locator('#purchase-prepare').waitFor();assert.equal(await page.locator('#purchase-pay').isHidden(),true);assert.equal(p.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,0);await page.locator('#purchase-prepare').click();
+    await page.locator('#purchase-pay:enabled').waitFor();
+    assert.match(await page.locator('#purchase-price').innerText(),/0.10/);
+    assert.equal(await page.locator('#purchase-image').evaluate(img=>img.naturalWidth),540);assert.equal(p.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,0);
+    const bought=await page.evaluate(async()=>{const workId=document.getElementById('purchase-image').src.match(/works\/([a-f0-9]{64})/)[1];return (await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workId})})).json();});
+    p.apply({out_trade_no:bought.id,total_amount:'0.10',trade_status:'TRADE_SUCCESS',trade_no:'223344'},false);
+    await page.locator('#purchase-close').click();await page.locator('#download').click();await page.locator('#purchase-download').waitFor();
+    assert.equal(await page.locator('#purchase-pay').isHidden(),true);assert.equal(p.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,1);
+    await page.locator('#purchase-save-recovery').click();await page.waitForFunction(()=>document.getElementById('purchase-recovery-code').value.length===48);
+    const receipt=await page.locator('#purchase-recovery-code').inputValue();await page.locator('#purchase-save-recovery').click();assert.equal(await page.locator('#purchase-recovery-code').inputValue(),receipt);
+    await page.locator('#purchase-close').click();
+    await page.locator('#with-text').click();await page.locator('#generate').click();await page.waitForFunction(()=>!document.getElementById('download').disabled);
+    assert.equal(await page.locator('#with-text').getAttribute('aria-pressed'),'true');await page.locator('#download').click();await page.locator('#purchase-pay:enabled').waitFor();assert.match(await page.locator('#purchase-price').innerText(),/0.99/);await page.locator('#purchase-close').click();
+    await page.locator('#personal > summary').click();await page.locator('#zodiac').selectOption('白羊座');await page.locator('#suggest').click();await page.locator('#apply-suggestion:enabled').waitFor();await page.locator('#apply-suggestion').click();
+    await page.waitForFunction(()=>!document.getElementById('download').disabled);await page.locator('#generate').click();await page.waitForFunction(()=>!document.getElementById('download').disabled);
+    assert.equal(await page.evaluate(()=>state.recipe.star.label),'白羊座');assert.equal(await page.locator('#personal-applied').isVisible(),true);
+    await page.locator('#zodiac').selectOption('金牛座');await page.waitForFunction(()=>!document.getElementById('download').disabled);assert.equal(await page.evaluate(()=>state.recipe.star),null);
+    await page.locator('#themes input[value="love"]').check();assert.equal(await page.locator('#without-text').getAttribute('aria-pressed'),'true');
     await page.locator('.gallery-card').first().click();await page.locator('#art-download:enabled').waitFor();await page.locator('#art-download').click();
     await page.locator('#purchase-pay:enabled').waitFor();assert.match(await page.locator('#purchase-price').innerText(),/0.10/);await page.locator('#purchase-close').click();await page.locator('#art-close').click();
     await page.locator('#my-open').click();await page.locator('#guest-recovery summary').click();await page.locator('#recovery-create').click();
@@ -52,6 +70,13 @@ test('mobile page keeps creation, gallery purchase and guest recovery within exi
     await page.locator('#remove-portrait').click();assert.equal(await presets.first().isEnabled(),true);assert.equal(await upload.isDisabled(),true);
     await page.locator('#portrait-clear').click();assert.equal(await page.locator('#portrait-choices input:checked').count(),0);
     assert.equal(await page.locator('#portrait-choices input:not([value="upload"]):enabled').count(),6);
+    await page.locator('.gallery-card[data-art-id="career-steps"]').click();await page.locator('#art-download:enabled').waitFor();await page.locator('#art-download').click();await page.locator('#purchase-pay:enabled').waitFor();
+    const legacyWork=await page.locator('#purchase-image').evaluate(img=>img.src.match(/works\/([a-f0-9]{64})/)[1]),legacyOwner=p.db.prepare('SELECT owner FROM works WHERE id=?').get(legacyWork).owner,legacyOrder='SB'+'c'.repeat(32);
+    p.db.prepare("INSERT INTO orders(id,owner,amount,credits,status,created,product_id,work_id) VALUES(?,?,99,0,'PENDING',?,'personalized_download',?)").run(legacyOrder,legacyOwner,Date.now(),legacyWork);
+    await page.locator('#purchase-close').click();await page.locator('#art-download').click();await page.locator('#purchase-close-order').waitFor();assert.equal(await page.locator('#purchase-pay').isHidden(),true);assert.match(await page.locator('#purchase-price').innerText(),/0.99/);
+    p.gateway.exec=async method=>({code:'10000',out_trade_no:legacyOrder,...(method==='alipay.trade.query'?{total_amount:'0.99',trade_status:'WAIT_BUYER_PAY'}:{})});
+    await page.locator('#purchase-close-order').click();await page.locator('#purchase-reorder:enabled').waitFor();await page.locator('#purchase-reorder').click();await page.locator('#purchase-pay:enabled').waitFor();assert.match(await page.locator('#purchase-price').innerText(),/0.10/);assert.equal(p.order(legacyOrder,legacyOwner).amount,99);
+    await page.locator('#purchase-close').click();await page.locator('#art-close').click();
     assert.deepEqual(errors,[]);await page.close();
   }finally{await renderer.close();server.closeAllConnections();await new Promise(r=>server.close(r));p.close();}
 });

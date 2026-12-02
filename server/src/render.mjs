@@ -7,15 +7,18 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 
 export const root=fileURLToPath(new URL('../../',import.meta.url));
+export const assetRoot=resolve(process.env.WISHLY_ASSET_DIR||join(root,'art'));
 const context=vm.createContext({});
-vm.runInContext(readFileSync(join(root,'wallpaper.js'),'utf8')+';globalThis.catalog=wallpaper.artworks;',context);
+vm.runInContext(readFileSync(join(root,'wallpaper.js'),'utf8')+';globalThis.catalog=wallpaper.artworks;globalThis.rules=wallpaper;',context);
+vm.runInContext(readFileSync(join(root,'composition.js'),'utf8'),context);
+export const composition=context.WishlyComposition,rules=context.rules;
 export const artworks=JSON.parse(JSON.stringify(context.catalog));
 const scripts=['wallpaper.js','portraits.js','renderer.js','watermark.js'].map(x=>readFileSync(join(root,x),'utf8'));
 const sources=new Map();
 function original(id){
   if(!artworks.some(a=>a.id===id))throw Error('INVALID_ARTWORK');
   if(!sources.has(id)&&sources.size>=8)sources.delete(sources.keys().next().value);
-  if(!sources.has(id))sources.set(id,'data:image/jpeg;base64,'+readFileSync(join(root,'art',id+'.jpg')).toString('base64'));
+  if(!sources.has(id))sources.set(id,'data:image/jpeg;base64,'+readFileSync(join(assetRoot,id+'.jpg')).toString('base64'));
   return sources.get(id);
 }
 async function normalize(data){
@@ -31,7 +34,7 @@ export class Renderer {
     h.update(process.platform+'|'+(process.env.RENDER_ENV_VERSION||'default'));
     if(job.artId!=='upload')h.update(original(job.artId));
     const pc=vm.createContext({});vm.runInContext(scripts[1]+';globalThis.people=portraits.people;',pc);
-    for(const p of job.recipe?.portrait||[])if(p.id!=='upload'){const person=pc.people.find(x=>x.id===p.id);if(!person)throw Error('INVALID_RECIPE');h.update(readFileSync(join(root,person.path)));}
+    for(const p of job.recipe?.portrait||[])if(p.id!=='upload'){const person=pc.people.find(x=>x.id===p.id);if(!person)throw Error('INVALID_RECIPE');h.update(readFileSync(resolve(assetRoot,person.path.slice(4))));}
     return h.digest('hex');
   }
   async browser(){
@@ -59,7 +62,7 @@ export class Renderer {
         else{
           const pc=vm.createContext({});vm.runInContext(scripts[1]+';globalThis.people=portraits.people;',pc);
           const found=pc.people.find(p=>p.id===person.id);if(!found)throw Error('INVALID_RECIPE');
-          const bitmap=await sharp(join(root,found.path)).resize({width:1200,height:1200,fit:'inside',withoutEnlargement:true}).trim({background:'#00000000',threshold:1}).png().toBuffer();
+          const bitmap=await sharp(resolve(assetRoot,found.path.slice(4))).resize({width:1200,height:1200,fit:'inside',withoutEnlargement:true}).trim({background:'#00000000',threshold:1}).png().toBuffer();
           person.bitmap='data:image/png;base64,'+bitmap.toString('base64');
         }
       }

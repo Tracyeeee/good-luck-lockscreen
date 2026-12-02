@@ -31,14 +31,14 @@ test('historical blobs and embedded uploads migrate idempotently without changin
   }finally{p.close();rmSync(dir,{recursive:true,force:true});}
 });
 
-test('canonical configurations and render versions deduplicate files while preserving ownership',async()=>{
+test('runtime upgrades preserve the purchased version and private ownership',async()=>{
   const p=new Payments({gateway:{},sellerId:'seller'});let calls=0,version='v1';
   const renderer={version:()=>version,render:async()=>{calls++;return fake.render();}};
   const w=new Works(p.db,renderer);
   try{
     const a=await w.save('alice',input),b=await w.save('bob',{artId:input.artId,kind:input.kind});
     assert.notEqual(a.id,b.id);assert.equal(calls,1);assert.throws(()=>w.get(a.id,'bob'),/WORK_NOT_FOUND/);
-    const o=paid(p,a);version='v2';const c=await w.save('alice',input);assert.notEqual(a.id,c.id);assert.equal(calls,2);
+    const o=paid(p,a);version='v2';const c=await w.save('alice',input);assert.equal(a.id,c.id);assert.equal(calls,1);assert.equal(c.purchased,true);assert.equal(c.orderId,o.id);
     const old=p.db.prepare('SELECT original_key FROM works WHERE id=?').get(a.id);unlinkSync(w.files.path(old.original_key));
     await assert.rejects(()=>w.ticket(a.id,'alice'),/DOWNLOAD_NOT_READY/);assert.equal(p.order(o.id,'alice').status,'PAID');
   }finally{p.close();}
@@ -61,7 +61,9 @@ test('verified snapshot restores paid downloads and guest recovery without regen
   try{
     let w=new Works(p.db,fake,{files:new FileStore(join(source,'files'))});const session=p.session(),a=await w.save(session.owner,input),o=paid(p,a);
     const recovery=new GuestRecovery(p.db),code=recovery.issue(session.owner);assert.notEqual(p.session(recovery.restore(code)).owner,undefined);
+    mkdirSync(join(source,'assets'));writeFileSync(join(source,'assets','sample.jpg'),'asset');
     const result=await backupData(source,dest);assert.equal(result.files,2);assert.ok(existsSync(join(dest,'COMPLETE.json')));assert.ok(!existsSync(join(source,'backup.lock')));
+    assert.equal(readFileSync(join(dest,'assets','sample.jpg'),'utf8'),'asset');assert.equal(JSON.parse(readFileSync(join(dest,'COMPLETE.json'),'utf8')).assets.length,1);
     p.close();p=new Payments({file:join(dest,'sandbox.sqlite'),gateway:{},sellerId:'seller'});
     w=new Works(p.db,{...fake,render:()=>{throw Error('must not render');}},{files:new FileStore(join(dest,'files'))});
     const restored=p.session(new GuestRecovery(p.db).restore(code));assert.equal(restored.owner,session.owner);assert.equal(p.list(restored.owner)[0].id,o.id);

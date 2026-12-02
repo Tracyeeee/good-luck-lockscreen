@@ -18,7 +18,7 @@ mkdirSync(data,{recursive:true});
 if(existsSync(join(data,'sandbox.sqlite'))){
   const check=new DatabaseSync(join(data,'sandbox.sqlite'),{readOnly:true});
   let version=0;try{version=check.prepare("SELECT version FROM schema_versions WHERE name='works-files'").get()?.version||0;}catch{}finally{check.close();}
-  if(version<2){const backups=join(data,'backups');mkdirSync(backups,{recursive:true,mode:0o700});await backupData(data,join(backups,'before-files-'+Date.now()));console.log('Verified pre-migration backup saved.');}
+  if(version<3){const backups=join(data,'backups');mkdirSync(backups,{recursive:true,mode:0o700});await backupData(data,join(backups,'before-files-'+Date.now()));console.log('Verified pre-migration backup saved.');}
 }
 let sandbox={};
 if(existsSync(configPath))sandbox=loadSandbox();else console.log('Payment sandbox not configured; preview and accounts remain available.');
