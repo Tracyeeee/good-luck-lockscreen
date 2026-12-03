@@ -7,6 +7,25 @@ import {Renderer} from '../src/render.mjs';
 import {createCommerceApp} from '../src/commerce-server.mjs';
 import sharp from 'sharp';
 
+test('payment return automatically reveals paid download without manual query or success copy',async()=>{
+  const image=await sharp({create:{width:54,height:120,channels:3,background:'#665577'}}).png().toBuffer();
+  let orderId;
+  const p=new Payments({gateway:{exec:async()=>({code:'10000',out_trade_no:orderId,total_amount:'0.10',trade_status:'WAIT_BUYER_PAY'})}}),works=new Works(p.db,{render:async()=>({final:image,preview:image})});
+  const server=createCommerceApp({payments:p,works,accounts:new Entitlements(p.db)}),renderer=new Renderer();
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
+  try{
+    const browser=await renderer.browser(),page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.goto(origin);await page.locator('#download:enabled').waitFor();await page.locator('#download').click();await page.locator('#purchase-pay:enabled').waitFor();
+    const o=await page.evaluate(async()=>{const workId=document.getElementById('purchase-image').src.match(/works\/([a-f0-9]{64})/)[1];return (await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workId})})).json();});orderId=o.id;
+    await page.goto(origin+'/payment-return?order='+o.id);await page.locator('#purchase-pay:enabled').waitFor();
+    assert.equal(await page.locator('#purchase-refresh').count(),0);assert.equal(await page.locator('#purchase-download').isHidden(),true);
+    p.apply({out_trade_no:o.id,total_amount:'0.10',trade_status:'TRADE_SUCCESS',trade_no:'445566'},false);
+    await page.locator('#purchase-download:visible').waitFor({timeout:10000});
+    assert.equal(await page.locator('#purchase-status').innerText(),'');assert.equal(await page.locator('#purchase-pay').isHidden(),true);
+    assert.equal(p.db.prepare('SELECT COUNT(*) AS n FROM orders').get().n,1);await page.close();
+  }finally{await renderer.close();server.closeAllConnections();await new Promise(r=>server.close(r));p.close();}
+});
+
 test('mobile page keeps creation, gallery purchase and guest recovery within existing dialogs',async()=>{
   const image=await sharp({create:{width:540,height:1200,channels:3,background:'#665577'}}).png().toBuffer();
   const p=new Payments({gateway:{}}),works=new Works(p.db,{render:async()=>({final:image,preview:image})});

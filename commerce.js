@@ -16,7 +16,6 @@ globalThis.WishlyCommerce=(()=>{
     if(!el('purchase-pay'))return;
     el('purchase-pay').hidden=!prepared||!work||!!work.purchased||order?.requiresReview||(!!order&&order.status!=='PENDING');el('purchase-pay').disabled=busy||!configured;
     el('purchase-close-order').hidden=!order?.requiresReview;el('purchase-close-order').disabled=busy;
-    el('purchase-refresh').hidden=!order;el('purchase-refresh').disabled=busy;
     el('purchase-download').hidden=order?.status!=='PAID'||!order.downloadAllowed;el('purchase-download').disabled=busy;
     el('purchase-reorder').hidden=order?.status!=='CLOSED';el('purchase-reorder').disabled=busy||!prepared;
     el('purchase-prepare').hidden=(!pending&&!work)||prepared||busy;el('purchase-prepare').disabled=busy;
@@ -41,10 +40,10 @@ globalThis.WishlyCommerce=(()=>{
   function showOrder(){
     if(order.requiresReview)status('发现同一作品的旧待确认订单，原金额为 ¥'+(order.amount/100).toFixed(2)+'。请先查单；确认未付并关闭后，再按当前价格重新下单。不会自动修改原订单金额。');
     else if(order.refundStatus==='PENDING')status('退款处理中，下载暂不可用。请勿重复购买。');
-    else if(order.status==='PAID')status('已付款，当前版本可直接下载；失败可重试，不再次收费。'+(!authenticated&&!recoveryExists?' 建议保存访客找回码，方便换设备恢复。':''));
+    else if(order.status==='PAID')status('');
     else if(order.status==='REFUNDED')status('此订单已退款，购买权益已撤销。');
     else if(order.status==='CLOSED')status('订单已确认关闭。可以用这张已保存的作品重新下单，无需再次上传。');
-    else status('请确认这张作品和订单金额。若已完成付款，请查询支付结果，避免重复付款。');actions();
+    else status('支付结果确认中…');actions();
   }
   async function prepare(){
     prepared=false;status('正在准备当前作品并确认价格…');
@@ -76,11 +75,15 @@ globalThis.WishlyCommerce=(()=>{
     if(!checkout.ok){const e=await checkout.json();throw Error(errors[e.error]||'暂时无法打开收银台，请查询同一订单。');}
     const html=await checkout.text();document.open();document.write(html);document.close();
   });
-  el('purchase-refresh').onclick=()=>run(async()=>{order=await api('/api/orders/'+order.id+'/refresh','POST');describe(order);showOrder();});
+  setInterval(()=>{
+    if(!dialog.open||busy||order?.status!=='PENDING')return;
+    const id=order.id;
+    run(async()=>{try{const latest=await api('/api/orders/'+id);if(order?.id!==id)return;order=latest;describe(order);showOrder();}catch{/* Keep the current state; the next poll retries. */}});
+  },3000);
   el('purchase-reorder').onclick=()=>run(async()=>{order=await api('/api/orders','POST',{workId:work.id});describe(order);showOrder();});
   el('purchase-close-order').onclick=()=>run(async()=>{await api('/api/orders/'+order.id+'/close','POST');order=await api('/api/orders/'+order.id);work=await api('/api/works/'+order.workId+'/state');describe(order);showOrder();});
   el('purchase-download').onclick=()=>run(async()=>{
-    status('正在准备无水印文件…');const ticket=await api('/api/works/'+work.id+'/ticket','POST');const response=await fetch(ticket.url,{credentials:'same-origin'});
+    status('');const ticket=await api('/api/works/'+work.id+'/ticket','POST');const response=await fetch(ticket.url,{credentials:'same-origin'});
     if(!response.ok){let message='下载未完成，请重试，不会再次收费。';try{const r=await response.json();message=errors[r.error]||message;}catch{}throw Error(message);}
     const url=URL.createObjectURL(await response.blob()),a=document.createElement('a');a.href=url;a.download='念念-Wishly.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);status('');
   });

@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="commerce.css?v=3">
 <script src="renderer.js?v=1" defer></script>
 <script src="watermark.js?v=1" defer></script>
-<script src="commerce.js?v=5" defer></script>
+<script src="commerce.js?v=6" defer></script>
 <script src="app.js?v=18" defer></script>
 </head>
 <body>
@@ -206,7 +206,7 @@
   <p id="purchase-mode" class="commerce-notice">正在检查支付环境…</p>
   <details id="purchase-auth" hidden><summary>可选：登录保存购买记录</summary><p>登录后合并当前访客记录，原访客找回码将失效。请保存账号密码；当前尚无密码找回。不登录也可购买并保存访客找回码。</p><form id="account-form"><label for="account-name">账号（4–32 位字母、数字或下划线）</label><input id="account-name" autocomplete="username" minlength="4" maxlength="32" required pattern="[A-Za-z0-9_]{4,32}"><label for="account-password">密码（12–128 位）</label><input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required><div class="account-actions"><button class="button primary" type="submit" name="action" value="login">登录并保存</button><button class="button secondary" type="submit" name="action" value="register">注册并保存</button></div></form></details>
   <p id="purchase-status" class="commerce-status" role="status" aria-live="polite"></p>
-  <div id="purchase-actions" class="account-actions"><button id="purchase-pay" class="button primary" type="button" disabled>支付宝付款</button><button id="purchase-refresh" class="button secondary" type="button" hidden>查询支付结果</button><button id="purchase-download" class="button primary" type="button" hidden>下载无水印版</button><button id="purchase-prepare" class="button secondary" type="button" hidden>重试准备作品</button><button id="purchase-reorder" class="button secondary" type="button" hidden>用这张重新下单</button><button id="purchase-save-recovery" class="button quiet" type="button" hidden>保存访客找回码</button></div>
+  <div id="purchase-actions" class="account-actions"><button id="purchase-pay" class="button primary" type="button" disabled>支付宝付款</button><button id="purchase-download" class="button primary" type="button" hidden>下载无水印版</button><button id="purchase-prepare" class="button secondary" type="button" hidden>重试准备作品</button><button id="purchase-reorder" class="button secondary" type="button" hidden>用这张重新下单</button><button id="purchase-save-recovery" class="button quiet" type="button" hidden>保存访客找回码</button></div>
   <button id="purchase-close-order" class="button quiet" type="button" hidden>查询并关闭旧未付订单</button>
   <label id="purchase-recovery-result" hidden>请复制并妥善保存找回码<input id="purchase-recovery-code" readonly autocomplete="off" aria-label="访客找回码"></label>
 </dialog>
