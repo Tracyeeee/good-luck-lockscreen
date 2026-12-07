@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify and back up Wishly production data
+
+[Service]
+Type=oneshot
+User=wishly
+Group=wishly
+WorkingDirectory=/opt/wishly/current/server
+ExecStart=/usr/local/libexec/wishly-backup
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/wishly-production /var/backups/wishly

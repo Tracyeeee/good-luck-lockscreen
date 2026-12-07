@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+umask 077
+backup_target="/var/backups/wishly/production-$(date +%Y%m%d-%H%M%S)"
+# The Node CLI entry guard compares its canonical module URL with argv[1].
+# Resolve the release symlink so the command performs a backup instead of just importing.
+backup_entry="$(readlink -f /opt/wishly/current/server/src/backup.mjs)"
+exec /usr/local/bin/node "$backup_entry" /var/lib/wishly-production "$backup_target" production.sqlite

@@ -47,6 +47,30 @@
 
 ## 2026-12-05 正式配置核对
 
-候选 APPID 为 2021007130697167，尚未核验正式应用归属、类型与上线状态。服务器仍未提供 /etc/wishly/alipay-production.json、应用私钥文件和支付宝公钥文件；不能将此前应用公钥当作支付宝公钥。
+用户提供的支付宝开放平台应用详情截图已确认 APPID 为 2021007130697167、应用名称为“念念Whishly”、应用状态为“已上线”。接口加签方式截图显示已设置密钥，并分别展示应用公钥和支付宝公钥；此截图未单独核验应用类型、收款权限或实际密钥对匹配。
 
-已创建 /etc/wishly/production.env，属主 wishly、权限 0600、PAYMENTS_ENABLED=0。仅准备运行参数，没有启动正式服务或覆盖沙箱。完成配置还需实际正式收款商户 PID，以及由商家安全放置在服务器私有目录的两份对应密钥文件；不得向 Agent 提供生产私钥。
+已创建 /etc/wishly/production.env，属主 wishly、权限 0600、PAYMENTS_ENABLED=0。用户明确提供的支付宝公钥已通过原始 Base64、DER/SPKI 和 2048 位 RSA 格式校验，原样保存至 /etc/wishly/keys/alipay-public.key，属主 wishly、权限 0600；服务器文件 SHA-256 与本地校验一致，未在本文或仓库记录密钥正文。格式校验不代表已完成支付宝请求验签或生产联调。
+
+当日服务器仍缺 /etc/wishly/alipay-production.json 和 /etc/wishly/keys/application-private-pkcs1.key。完成配置还需实际正式收款商户 PID，以及由商家安全放置到服务器的对应应用私钥；不得向 Agent 提供生产私钥。没有启动正式服务或覆盖沙箱，wishly-sandbox 仍为 active。
+
+## 2026-12-06 应用私钥上传核对
+
+用户在本机执行 SCP 并确认上传。服务器元数据核验确认 /etc/wishly/keys/application-private-pkcs1.key 为非空普通文件，已设置属主 wishly、权限 0600；未读取私钥内容。支付宝公钥文件权限仍为 0600。文件名不构成实际密钥格式或密钥对匹配的验证结果。
+
+正式收款商户 PID 尚未取得，/etc/wishly/alipay-production.json 尚未创建；生产配置加载、实际密钥匹配及请求验签仍待核验。PAYMENTS_ENABLED=0，wishly-sandbox 为 active，未启动正式收款。
+
+## 2026-12-07 正式支付配置核验
+
+用户提供正式收款商户 PID，已与截图确认的 APPID 2021007130697167、两份既有密钥文件路径写入 /etc/wishly/alipay-production.json。配置属主 wishly、权限 0600，元数据不包含内联私钥；私钥未由 Agent 读取或改写。
+
+以 wishly 用户运行当前工程的正式配置加载模块，确认 productionConfigLoaded=true、sdkInitialized=true、paymentsEnabled=false。现有沙箱发布版本 a22689e 不含正式加载模块，因此使用 /opt/wishly/config-check-20261207 的独立核验代码并复用服务器已有 SDK 依赖；未替换或重启沙箱服务。
+
+随后通过应用 SDK 向正式网关执行一次 alipay.trade.query（validateSign=true），查询独立生成的不存在订单号。返回 code=40004、sub_code=ACQ.TRADE_NOT_EXIST，SDK 验签调用成功返回；说明该次正式查单请求及响应验签链路可用。未创建支付订单，未发生付款或退款；不能据此声称正式付款、回跳、交付和商户归属已通过真实交易验收。
+
+当前仍为 PAYMENTS_ENABLED=0。正式应用服务尚未切换，域名与 HTTPS 未在本轮变更，ICP备案结果仍需重新确认后安排上线。
+
+## 2026-12-08 部署与备案复核
+
+正式后端、HTTPS 和备份已实际部署；收款开关仍关闭，公开业务入口使用预上线 503 配置。已在阿里云订单详情确认申请包含 wishly.asia 和实际 ECS IP，目前仍为管局审核；申请内容为旅游展示，与实际壁纸业务不一致，需按真实业务核实办理。公网 HTTP 已出现阿里云备案拦截页。不能将支付宝签约生效、配置验签通过或证书签发当作网站备案已通过。
+
+不将营业执照列为本次支付宝配置缺项；网站备案要求与支付宝产品开通要求分别核实。完整完成项与后续步骤见 [上线部署验收](Wishly-上线部署验收-20261208.md)。

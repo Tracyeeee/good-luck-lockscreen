@@ -1,6 +1,8 @@
 # Wishly 正式收款部署说明
 
-更新：2026-12-03。以下为部署准备，尚未执行生产切换。ICP备案仍在审核；正式签约已由官方查询确认生效；正式应用创建尚未取得可确认结果，未取得 APPID；服务器尚无正式支付配置和域名证书。现有 `wishly-sandbox` 保持运行。
+更新：2026-12-08。正式应用版本 becf4c3 已部署至 /opt/wishly/releases/becf4c3，/opt/wishly/current 指向该版本。wishly-production 已运行并设为开机启动，仅监听 127.0.0.1:8788；使用独立生产数据和正式支付配置，PAYMENTS_ENABLED=0。现有 wishly-sandbox 保持运行。
+
+wishly.asia 已解析到 47.101.38.171，安全组 TCP 80/443 已放行。Let's Encrypt 证书已接入，有效期至 2027-03-07，自动续期与续期后 Nginx 重载已配置。公网使用 nginx-wishly-prelaunch.conf：仅开放证书验证，HTTPS 业务返回 503。备案控制台确认申请包含 wishly.asia，目前仍为管局审核；公网 HTTP 实测被阿里云 Non-compliance ICP Filing 页面拦截，不能宣称正式上线。详见 docs/Wishly-上线部署验收-20261208.md。
 
 ## 本轮代码
 
@@ -18,6 +20,9 @@
 | `deploy/production.env.example` | `/etc/wishly/production.env`：运行参数与收款开关 |
 | `deploy/wishly-production.service` | `/etc/systemd/system/wishly-production.service`：独立服务 |
 | `deploy/nginx-wishly-production.conf` | Nginx 的 wishly.asia HTTPS 反代配置，全部请求交给 Node |
+| `deploy/nginx-wishly-prelaunch.conf` | 当前使用的预上线配置：证书验证可用，业务访问返回 503 |
+| `deploy/wishly-certificate-reload` | 证书续期成功后检查并重载 Nginx 的 hook |
+| `deploy/wishly-backup`、`deploy/wishly-backup.service`、`deploy/wishly-backup.timer` | 已部署的每日生产备份任务，执行后校验完成标记 |
 
 模板含空的应用／卖家编号，不能直接作为可付款配置。正式密钥由商家在服务器私有目录中配置，不发到聊天、仓库或前端。应用运行时仅从指定文件读取；配置和密钥需为服务用户可读、其他用户不可读的普通文件（如属主 wishly，权限 0600；私有目录 0700）。路径必须位于项目目录外，不允许符号链接或内联私钥。
 
@@ -26,10 +31,10 @@
 ## 切换顺序
 
 1. 核实支付宝商户签约、正式应用审核与网页支付权限，取得非秘密的正式 APPID 和卖家 PID。确认应用公钥已登记且与服务器私钥对应。
-2. ICP通过后安排上海 ECS 的正式域名入口；将 wishly.asia 解析到 47.101.38.171，准备域名有效 HTTPS 证书，并放行 80／443。当前不改 DNS。
+2. DNS、证书与 80/443 已准备好。核实备案审核结果及申请内容与实际业务一致，保持业务关闭，直到具备正式发布条件。
 3. 将经过验收的发布版本放入 `/opt/wishly/releases/` 并建立 `/opt/wishly/current`；安装依赖。准备 `/var/lib/wishly-production`、其私有原始素材 `assets/` 及服务器配置文件。不要复制沙箱数据库、会话、找回码或订单到生产目录。
 4. 以 `PAYMENTS_ENABLED=0` 启动独立生产服务（回环 8788）；确认服务能加载正式配置且不允许创建或继续支付订单。此步骤只验证加载，不表示支付宝权限已验证。
-5. 证书文件存在、Node 8788 就绪后，安装 Nginx 配置并先执行 `nginx -t`，成功后再重载。不要将 `art/`、数据库、files/ 或密钥目录设为静态 root。检查首页、制作、购买弹窗、`/payment-return` 和 API 均来自同一正式站点。
+5. 具备正式发布条件后，使用 nginx-wishly-production.conf 替换当前预上线配置，不同时保留两个相同 server_name 的域名配置。先执行 `nginx -t`，成功后再重载。不要将 `art/`、数据库、files/ 或密钥目录设为静态 root。检查首页、制作、购买弹窗、`/payment-return` 和 API 均来自同一正式站点。
 6. 确定客服联系方式、退款处理与隐私／保存政策，处理仍可控制的旧公开素材入口。补齐真实沙箱付款与交付验证。
 7. 全部条件满足后，将开关设为 `PAYMENTS_ENABLED=1` 并重启生产服务。由商家自愿完成真实小额交易，分别核对 10 分和 99 分的免登录付款、回跳、服务端确认、无水印下载及免费重下。Agent 不代买家付款。
 
@@ -45,4 +50,4 @@
 node src/backup.mjs /var/lib/wishly-production /var/backups/wishly/production-YYYYMMDD-HHMM production.sqlite
 ```
 
-备份目录必须尚不存在。确认 COMPLETE.json、数据库完整性和引用文件哈希后再恢复；恢复到新的私有数据目录，保持生产身份，不覆盖沙箱。密钥独立安全备份。回退代码时保留数据和成品；涉及 schema 的回退需先验证兼容性，不能直接让旧版本处理新数据库。当前模板没有自动安装定时备份、证书续期或告警，部署时另行配置。
+备份目录必须尚不存在。确认 COMPLETE.json、数据库完整性和引用文件哈希后再恢复；恢复到新的私有数据目录，保持生产身份，不覆盖沙箱。密钥独立安全备份。回退代码时保留数据和成品；涉及 schema 的回退需先验证兼容性，不能直接让旧版本处理新数据库。每日备份和证书续期任务已安装，实际备份已验证；续期演练尚未完成，需在 HTTP 备案拦截解除后重验。当前没有配置独立告警、异机备份或备份保留清理策略。

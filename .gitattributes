@@ -1,0 +1,6 @@
+# Keep Linux deployment files executable after Windows checkouts.
+deploy/*.conf text eol=lf
+deploy/*.service text eol=lf
+deploy/*.timer text eol=lf
+deploy/wishly-backup text eol=lf
+deploy/wishly-certificate-reload text eol=lf
