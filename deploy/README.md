@@ -1,5 +1,7 @@
 # Wishly 正式收款部署说明
 
+2026-12-08 应急入口：已在原 ECS 安装 Cloudflare Tunnel，保留现有完整后端，不新增服务器。域名 DNS 切换及公网验收尚未完成，生产收款仍关闭。当前进度及回退方式见 [Cloudflare 部署记录](CLOUDFLARE.md)。
+
 更新：2026-12-08。正式应用版本 becf4c3 已部署至 /opt/wishly/releases/becf4c3，/opt/wishly/current 指向该版本。wishly-production 已运行并设为开机启动，仅监听 127.0.0.1:8788；使用独立生产数据和正式支付配置，PAYMENTS_ENABLED=0。现有 wishly-sandbox 保持运行。
 
 wishly.asia 已解析到 47.101.38.171，安全组 TCP 80/443 已放行。Let's Encrypt 证书已接入，有效期至 2027-03-07，自动续期与续期后 Nginx 重载已配置。公网使用 nginx-wishly-prelaunch.conf：仅开放证书验证，HTTPS 业务返回 503。备案控制台确认申请包含 wishly.asia，目前仍为管局审核；公网 HTTP 实测被阿里云 Non-compliance ICP Filing 页面拦截，不能宣称正式上线。详见 docs/Wishly-上线部署验收-20261208.md。

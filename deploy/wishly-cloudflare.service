@@ -1,0 +1,23 @@
+[Unit]
+Description=Wishly Cloudflare HTTPS connector
+After=network-online.target nginx.service wishly-production.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wishly-tunnel
+Group=wishly-tunnel
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --protocol http2 run --token-file /etc/wishly-cloudflare/token
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
