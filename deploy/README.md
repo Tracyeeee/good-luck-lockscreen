@@ -1,10 +1,10 @@
 # Wishly 正式收款部署说明
 
-2026-12-08 应急入口：已在原 ECS 安装 Cloudflare Tunnel，保留现有完整后端，不新增服务器。域名 DNS 切换及公网验收尚未完成，生产收款仍关闭。当前进度及回退方式见 [Cloudflare 部署记录](CLOUDFLARE.md)。
+2026-12-08 当前公开入口：[https://wishly.asia/](https://wishly.asia/)。原 ECS + Cloudflare Tunnel 已接通，DNS 与边缘 HTTPS 生效，首页、制作、购买弹窗及生产 API 已通过公网检查，生产收款已开启。仍待买家完成两种商品的真实付款与下载验收；不新增服务器。实际配置及回退方式见 [Cloudflare 部署记录](CLOUDFLARE.md)。
 
-更新：2026-12-08。正式应用版本 becf4c3 已部署至 /opt/wishly/releases/becf4c3，/opt/wishly/current 指向该版本。wishly-production 已运行并设为开机启动，仅监听 127.0.0.1:8788；使用独立生产数据和正式支付配置，PAYMENTS_ENABLED=0。现有 wishly-sandbox 保持运行。
+更新：2026-12-08。正式应用版本 becf4c3 已部署至 /opt/wishly/releases/becf4c3，/opt/wishly/current 指向该版本。wishly-production 已运行并设为开机启动，仅监听 127.0.0.1:8788；使用独立生产数据和正式支付配置，当前 PAYMENTS_ENABLED=1。现有 wishly-sandbox 保持运行。
 
-wishly.asia 已解析到 47.101.38.171，安全组 TCP 80/443 已放行。Let's Encrypt 证书已接入，有效期至 2027-03-07，自动续期与续期后 Nginx 重载已配置。公网使用 nginx-wishly-prelaunch.conf：仅开放证书验证，HTTPS 业务返回 503。备案控制台确认申请包含 wishly.asia，目前仍为管局审核；公网 HTTP 实测被阿里云 Non-compliance ICP Filing 页面拦截，不能宣称正式上线。详见 docs/Wishly-上线部署验收-20261208.md。
+wishly.asia 的权威 DNS 已切换到 Cloudflare，根域名代理 CNAME 指向 Tunnel。公开链路为 Cloudflare → ECS 回环 8789 的 Nginx → 回环 8788 的 Node。原 ECS 的 80/443 预上线配置保留，源站 Let's Encrypt 证书有效期至 2027-03-07，自动续期与重载已配置但续期演练尚未完成。Cloudflare 边缘证书已启用。备案仍在审核，代理接入不代表备案通过，也未将后端迁往境外。详见 [部署验收记录](../docs/Wishly-上线部署验收-20261208.md)。
 
 ## 本轮代码
 
@@ -22,7 +22,8 @@ wishly.asia 已解析到 47.101.38.171，安全组 TCP 80/443 已放行。Let's 
 | `deploy/production.env.example` | `/etc/wishly/production.env`：运行参数与收款开关 |
 | `deploy/wishly-production.service` | `/etc/systemd/system/wishly-production.service`：独立服务 |
 | `deploy/nginx-wishly-production.conf` | Nginx 的 wishly.asia HTTPS 反代配置，全部请求交给 Node |
-| `deploy/nginx-wishly-prelaunch.conf` | 当前使用的预上线配置：证书验证可用，业务访问返回 503 |
+| `deploy/nginx-wishly-prelaunch.conf` | 保留的源站 80/443 预上线配置：证书验证可用，直接访问业务返回 503 |
+| `deploy/nginx-wishly-tunnel.conf`、`deploy/wishly-cloudflare.service` | 当前公开入口：Tunnel → 本机 Nginx 8789 → Node 8788 |
 | `deploy/wishly-certificate-reload` | 证书续期成功后检查并重载 Nginx 的 hook |
 | `deploy/wishly-backup`、`deploy/wishly-backup.service`、`deploy/wishly-backup.timer` | 已部署的每日生产备份任务，执行后校验完成标记 |
 
@@ -30,7 +31,9 @@ wishly.asia 已解析到 47.101.38.171，安全组 TCP 80/443 已放行。Let's 
 
 当前 Node SDK 采用公钥模式、PKCS#1 应用私钥和 RSA2，文件要求保留支付宝工具导出的单行原值，不附 PEM 头尾或换行。格式不匹配时由商家使用支付宝官方密钥工具处理，不由 Agent 接收或改写生产私钥。支付宝公钥须属于同一正式应用，不能使用此前聊天中的应用公钥代替。
 
-## 切换顺序
+## 后续部署／源站直连切换顺序
+
+以下为重新部署及备案通过后的源站直连检查步骤；当前公开流量使用上文的 Tunnel 链路，不重复修改已生效的 DNS 或关闭现有生产服务。
 
 1. 核实支付宝商户签约、正式应用审核与网页支付权限，取得非秘密的正式 APPID 和卖家 PID。确认应用公钥已登记且与服务器私钥对应。
 2. DNS、证书与 80/443 已准备好。核实备案审核结果及申请内容与实际业务一致，保持业务关闭，直到具备正式发布条件。
